@@ -3,11 +3,12 @@
 // Engineer:        AE
 // 
 // Create Date:     15.10.2024 14:16:08
+// Last Change:     12.12.2026, 16:33:19
 // Copied on: 	    §{date_copy_created}
 // Module Name:     FIR Filter (Full approximation)
 // Target Devices:  ASIC (Using MAC_LUT for multiplication)
 //                  FPGA (Using MAC_DSP for multiplication)
-// Tool Versions:   2v2
+// Tool Versions:   2v3
 // Description:     Performing a FIR filtering on FPGA with custom made filter coefficients (Full implementation)
 // Processing:      Data applied on posedge clk
 // Dependencies:    MAC_[DSP, LUT] incl. multiplier, RING_BUFFER
@@ -88,24 +89,52 @@ module FIR_FULL#(
         assign mac_out = MAC_OUTPUT;
         assign dvalid_mac = MAC_DVALID;
     `else
-        // Handling MAC operator (incl. Pipelining and Parallelisation)
-        MAC#(
+        // MAC operator: feeds NUM_MULT value pairs per clock cycle into the MAC core,
+        // one additional cycle flushes the multiplier pipeline of the core
+        localparam integer MAC_NUM_CYC = (LENGTH + NUM_MULT - 1) / NUM_MULT;
+        localparam integer MAC_WIDTH_PAD = (MAC_NUM_CYC + 1) * NUM_MULT * BITWIDTH;
+
+        reg mac_active, mac_start_dly;
+        reg [$clog2(MAC_NUM_CYC+1):0] mac_cnt;
+        wire [MAC_WIDTH_PAD-1:0] mac_data_pad, mac_weights_pad;
+        assign mac_data_pad = {{(MAC_WIDTH_PAD - LENGTH*BITWIDTH){1'b0}}, mac_ina};
+        assign mac_weights_pad = {{(MAC_WIDTH_PAD - LENGTH*BITWIDTH){1'b0}}, mac_inb};
+        assign dvalid_mac = !mac_active;
+
+        always@(posedge CLK_SYS) begin
+            if(!RSTN) begin
+                mac_active <= 1'b0;
+                mac_start_dly <= 1'b0;
+                mac_cnt <= 'd0;
+            end else begin
+                if(EN && mac_active) begin
+                    mac_active <= !(mac_cnt == MAC_NUM_CYC);
+                    mac_cnt <= mac_cnt + 'd1;
+                end else begin
+                    mac_active <= !mac_start_dly && dvalid_buffer;
+                    mac_start_dly <= EN && dvalid_buffer;
+                    mac_cnt <= 'd0;
+                end
+            end
+        end
+
+        MAC_CORE#(
             .BITWIDTH(BITWIDTH),
             .NUM_MULT(NUM_MULT),
-            .SIZE_INPUT(LENGTH),
+            .BITS_OVERSIZE($clog2(LENGTH)),
             .BITS_SCALE_BIAS(0),
             .BITS_SCALE_DOUT(BITWIDTH-1)
         ) MAC (
             .CLK_SYS(CLK_SYS),
             .RSTN(RSTN),
             .EN(EN),
-            .DO_CLEAR(1'b0),
-            .DO_CALC(dvalid_buffer),
+            .DO_CALC(mac_active),
+            .DO_CLEAR(mac_active && (mac_cnt == 'd0)),
+            .DO_BIAS(1'b0),
             .IN_BIAS({(BITWIDTH){1'b0}}),
-            .IN_WEIGHTS(mac_inb),
-            .IN_DATA(mac_ina),
-            .OUT_DATA(mac_out),
-            .DATA_RDY(dvalid_mac)
+            .IN_WEIGHTS(mac_weights_pad[mac_cnt * NUM_MULT * BITWIDTH +: NUM_MULT * BITWIDTH]),
+            .IN_DATA(mac_data_pad[mac_cnt * NUM_MULT * BITWIDTH +: NUM_MULT * BITWIDTH]),
+            .OUT_DATA(mac_out)
         );
     `endif
 endmodule

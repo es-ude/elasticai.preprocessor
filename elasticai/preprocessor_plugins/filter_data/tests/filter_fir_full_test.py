@@ -135,7 +135,6 @@ def test_template(
         cocotb_test_fixture.set_top_module_name("FIR_FULL")
         cocotb_test_fixture.clear_srcs()
         cocotb_test_fixture.add_srcs_from_package("filter_data", "verilog/filter_fir_full.v")
-        cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_array.v")
         cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_core.v")
         cocotb_test_fixture.add_srcs_from_package(mult, "verilog/mult_dsp_signed.v")
         cocotb_test_fixture.add_srcs_from_package(windower, "verilog/shift_register.v")

@@ -309,17 +309,54 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
             self._coeff_b = np.asarray(params.b)
             self._coeff_a = np.asarray(params.a)
 
+        if self._uses_mac_core():
+            return self._filt_mac_core(xin, total_bitwidth, fraction_width)
         x = self._quantize_fxp(xin)
         x = self.forward(x)
         x = self._quantize_fxp(x)
-        offset = (
-            3
-            if self._settings.method == FilterTargets.IIR
-            else (x < 0)
-            if not self._settings.b_type == FilterBTypes.Allpass
-            else 0
-        ) * 2**-fraction_width
+        offset = (x < 0 if not self._settings.b_type == FilterBTypes.Allpass else 0) * 2**-fraction_width
         return x - offset
+
+    def _uses_mac_core(self) -> bool:
+        """True if the Verilog design of this filter computes with MAC_CORE"""
+        if self._settings.method == FilterTargets.IIR:
+            return True
+        return not (
+            self._settings.b_type == FilterBTypes.Allpass
+            or self._settings.f_filt[0] / self._settings.sampling_rate == 0.5
+        )
+
+    def _filt_mac_core(self, xin: np.ndarray, total_bitwidth: int, fraction_width: int) -> np.ndarray:
+        """Bit-exact model of the Verilog designs using MAC_CORE (direct form 1, rounding half up)
+        :param xin:             Numpy array with transient data
+        :param total_bitwidth:  Integer with total bitwidth
+        :param fraction_width:  Integer with fraction width of the data
+        :return:                Numpy array with filtered data
+        """
+        is_iir = self._settings.method == FilterTargets.IIR
+        frac_coeff = total_bitwidth - (2 if is_iir else 1)
+        round_half = (1 << frac_coeff) >> 1
+        # format of the data, the Verilog designs compute with signed values
+        arith = FxpArithmetic(FxpParams(total_bits=total_bitwidth, frac_bits=fraction_width, signed=True))
+
+        def clamp(value: int) -> int:
+            return max(min(value, arith.maximum_as_integer), arith.minimum_as_integer)
+
+        weights_b = [round(val * 2**frac_coeff) for val in np.atleast_1d(self._coeff_b).tolist()]
+        weights_a = [round(val * 2**frac_coeff) for val in np.atleast_1d(self._coeff_a).tolist()[1:]]
+        if not is_iir and len(weights_b) % 2 == 1:
+            # the design FIR_HALF mirrors the first half of the coefficients
+            half = len(weights_b) // 2
+            weights_b = weights_b[: half + 1] + weights_b[:half][::-1]
+
+        data_in = [clamp(arith.cut_as_integer(float(val))) for val in xin.tolist()]
+        data_out: list[int] = []
+        for idx in range(len(data_in)):
+            acc = round_half
+            acc += sum(weight * data_in[idx - k] for k, weight in enumerate(weights_b) if k <= idx)
+            acc -= sum(weight * data_out[idx - k] for k, weight in enumerate(weights_a, 1) if k <= idx)
+            data_out.append(clamp(acc >> frac_coeff))
+        return np.asarray(data_out) * 2.0**-fraction_width
 
     def _get_frequency_behaviour(self, num_points: int = 1001) -> tuple[np.ndarray, np.ndarray]:
         if self._settings.method == FilterTargets.IIR:

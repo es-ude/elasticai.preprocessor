@@ -121,9 +121,8 @@ async def filter_biquad(
 
     if not data == check:
         # plot_results(data_in=data, data_out=data_out[1:], data_check=check[:-1])
-        error = sum([abs(a - b) for a, b in zip(data_out[1:], check[:-1])]) / len(data_out)
-        print(error)
-        assert error < 0.75
+        # DATA_OUT is delayed by one sample, the model is bit-exact (incl. rounding half up)
+        assert data_out[1:] == check[:-1]
 
 
 @pytest.mark.simulation
@@ -147,7 +146,6 @@ def test_template(
         cocotb_test_fixture.set_top_module_name("BIQUAD_DF1")
         cocotb_test_fixture.clear_srcs()
         cocotb_test_fixture.add_srcs_from_package("filter_data", "verilog/filter_biquad_df1.v")
-        cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_array.v")
         cocotb_test_fixture.add_srcs_from_package(mac, "verilog/mac_core.v")
         cocotb_test_fixture.add_srcs_from_package(mult, "verilog/mult_dsp_signed.v")
         cocotb_test_fixture.run(

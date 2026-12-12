@@ -3,11 +3,12 @@
 // Engineer:        AE
 // 
 // Create Date:     15.10.2024 13:26:51
+// Last Change:     12.12.2026, 16:33:19
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Biquad (2nd Order IIR) Filter with pipelined and parallized MAC operator
 // Target Devices:  ASIC (Using MAC_LUT for multiplication)
 //                  FPGA (Using MAC_DSP for multiplication)
-// Tool Versions:   2v2
+// Tool Versions:   2v3
 // Description:     Structure: Direct Form 1, signed integer operation
 // Processing:      Data applied on posedge clk
 // Dependencies:    mutArrayS with custom-made multiplier (for ASIC)
@@ -72,25 +73,54 @@ module BIQUAD_DF1#(
     `endif
 
     // Selecting the multiplier module
-    // Using DSP-based MAC Operator (incl. Pipelining and Parallelisation)
+    // The MAC operator rounds half up
     `ifndef USE_EXT_MAC
-        MAC#(
+        // MAC operator: feeds NUM_MULT value pairs per clock cycle into the MAC core,
+        // one additional cycle flushes the multiplier pipeline of the core
+        localparam integer MAC_NUM_CYC = (5 + NUM_MULT - 1) / NUM_MULT;
+        localparam integer MAC_WIDTH_PAD = (MAC_NUM_CYC + 1) * NUM_MULT * BITWIDTH;
+
+        reg mac_active, mac_start_dly;
+        reg [$clog2(MAC_NUM_CYC+1):0] mac_cnt;
+        wire [MAC_WIDTH_PAD-1:0] mac_data_pad, mac_weights_pad;
+        assign mac_data_pad = {{(MAC_WIDTH_PAD - 5*BITWIDTH){1'b0}}, filt_data};
+        assign mac_weights_pad = {{(MAC_WIDTH_PAD - 5*BITWIDTH){1'b0}}, filt_coeff};
+        assign mac_dvalid_int = !mac_active;
+
+        always@(posedge CLK_SYS) begin
+            if(!RSTN) begin
+                mac_active <= 1'b0;
+                mac_start_dly <= 1'b0;
+                mac_cnt <= 'd0;
+            end else begin
+                if(EN && mac_active) begin
+                    mac_active <= !(mac_cnt == MAC_NUM_CYC);
+                    mac_cnt <= mac_cnt + 'd1;
+                end else begin
+                    mac_active <= !mac_start_dly && (state == STATE_MAC);
+                    mac_start_dly <= EN && (state == STATE_MAC);
+                    mac_cnt <= 'd0;
+                end
+            end
+        end
+
+        MAC_CORE#(
             .BITWIDTH(BITWIDTH),
             .NUM_MULT(NUM_MULT),
-            .SIZE_INPUT(5),
+            .BITS_OVERSIZE($clog2(5)),
             .BITS_SCALE_BIAS(0),
             .BITS_SCALE_DOUT(BITWIDTH-2)
         ) MAC (
             .CLK_SYS(CLK_SYS),
             .RSTN(RSTN),
             .EN(EN),
-            .DO_CLEAR(1'b0),
-            .DO_CALC(state == STATE_MAC),
+            .DO_CALC(mac_active),
+            .DO_CLEAR(mac_active && (mac_cnt == 'd0)),
+            .DO_BIAS(1'b0),
             .IN_BIAS({(BITWIDTH){1'b0}}),
-            .IN_WEIGHTS(filt_coeff),
-            .IN_DATA(filt_data),
-            .OUT_DATA(mac_out),
-            .DATA_RDY(mac_dvalid_int)
+            .IN_WEIGHTS(mac_weights_pad[mac_cnt * NUM_MULT * BITWIDTH +: NUM_MULT * BITWIDTH]),
+            .IN_DATA(mac_data_pad[mac_cnt * NUM_MULT * BITWIDTH +: NUM_MULT * BITWIDTH]),
+            .OUT_DATA(mac_out)
         );
      `else
         assign MAC_INPUT_A = filt_coeff;

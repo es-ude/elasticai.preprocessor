@@ -424,7 +424,7 @@ class WaveformGenerator:
             path2mem = path2save / "data.mem"
             # if not do_opt:
             wvf.reverse()
-            write_mem_file(path=path2mem, data=wvf, bitwidth=bitwidth if do_opt else bitwidth - 1)
+            write_mem_file(path=path2mem, data=wvf, bitwidth=bitwidth - 1 if do_opt else bitwidth)
             verilog_type = "waveform_ram_full" if not do_opt else "waveform_ram_opt"
             params = {
                 "BITWIDTH": bitwidth,

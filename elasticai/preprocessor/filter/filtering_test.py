@@ -379,8 +379,8 @@ class TestDigitalFilters(TestCase):
         )
 
         error = out_norm - out_quant
-        assert abs(error.min()) < 2 ** -(bitwidth - 2)
-        assert float(error.max()) <= 2 * 2 ** -(bitwidth - 2)
+        # half-up rounding: the error is centered around zero
+        assert float(np.abs(error).max()) <= 1.5 * 2 ** -(bitwidth - 2)
 
     def test_compare_normal_vs_quantized_fir_highpass(self):
         sets = deepcopy(test_settings)
@@ -582,7 +582,13 @@ class TestDigitalFilters(TestCase):
             path2save.mkdir(parents=True, exist_ok=True)
 
             Filtering(sets).create_design(target="fpga", total_bitwidth=8, id="0", path2save=path2save)
-            files_available = ["biquad_df1_0.v", "mac_array.v", "mac_core.v", "mult_dsp_signed.v"]
+            files_available = [
+                "biquad_df1_0.v",
+                "adder_full.v",
+                "adder_half.v",
+                "mac_core.v",
+                "mult_dsp_signed.v",
+            ]
             for file in path2save.glob("*.v"):
                 assert file.exists()
                 assert file.name in files_available
@@ -600,7 +606,8 @@ class TestDigitalFilters(TestCase):
             Filtering(sets).create_design(target="fpga", total_bitwidth=8, id="0", path2save=path2save)
             files_available = [
                 "fir_full_0.v",
-                "mac_array.v",
+                "adder_full.v",
+                "adder_half.v",
                 "mac_core.v",
                 "mult_dsp_signed.v",
                 "shift_register.v",
@@ -622,7 +629,8 @@ class TestDigitalFilters(TestCase):
             Filtering(sets).create_design(target="fpga", total_bitwidth=8, id="0", path2save=path2save)
             files_available = [
                 "fir_half_0.v",
-                "mac_array.v",
+                "adder_full.v",
+                "adder_half.v",
                 "mac_core.v",
                 "mult_dsp_signed.v",
                 "shift_register.v",

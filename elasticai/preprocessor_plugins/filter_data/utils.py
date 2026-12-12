@@ -26,32 +26,11 @@ def load_and_plugin(
             path2save=path2save,
         )
     if add_mac:
+        # the multiplier is used by MAC_CORE, which the plugin "mac" provides as static file
         load_and_build_form_plugin(
-            "mac_array",
+            "mult_dsp_signed" if use_dsp_mult else "mult_lut_signed",
             "",
-            params={
-                "BITWIDTH": params["BITWIDTH"],
-                "SIZE_INPUT": params["LENGTH"],
-                "NUM_MULT": 1,
-                "BITS_SCALE_BIAS": 0,
-                "BITS_SCALE_DOUT": 0,
-            },
-            packages=["mac"],
+            params={"BITWIDTH": params["BITWIDTH"]},
+            packages=["multipliers", "mac"],
             path2save=path2save,
         )
-        if use_dsp_mult:
-            load_and_build_form_plugin(
-                "mult_dsp_signed",
-                "",
-                params={"BITWIDTH": params["BITWIDTH"]},
-                packages=["multipliers"],
-                path2save=path2save,
-            )
-        else:
-            load_and_build_form_plugin(
-                "mult_lut_signed",
-                "",
-                params={"BITWIDTH": params["BITWIDTH"]},
-                packages=["multipliers"],
-                path2save=path2save,
-            )
