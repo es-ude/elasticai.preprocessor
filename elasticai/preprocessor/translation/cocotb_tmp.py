@@ -1,12 +1,12 @@
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from shutil import copytree, rmtree
 from tempfile import mkdtemp
-from typing import Iterator
 
 
 @contextmanager
-def temporary_directory(backup: Path, do_parent: bool = False) -> Iterator[Path]:
+def temporary_directory(backup: Path, do_parent: bool = False) -> Generator[Path, None, None]:
     tmpdir = Path(mkdtemp())
     try:
         yield tmpdir

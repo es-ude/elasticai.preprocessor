@@ -118,8 +118,10 @@ def build_pipeline(
         templates_needed.append((_POLY_C, deci_tmpl))
 
     # Deduplicate (PolyOne and PolyTwo share the same template file)
-    seen: set[str] = set()
-    unique_templates = [(d, n) for d, n in templates_needed if not (n in seen or seen.add(n))]
+    template_dirs: dict[str, Path] = {}
+    for src_dir, name in templates_needed:
+        template_dirs.setdefault(name, src_dir)
+    unique_templates = [(src_dir, name) for name, src_dir in template_dirs.items()]
 
     for src_dir, name in unique_templates:
         copyfile(src=str(src_dir / name), dst=str(path2save / name))
