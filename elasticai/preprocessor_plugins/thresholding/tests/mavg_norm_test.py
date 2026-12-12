@@ -4,7 +4,7 @@ import pytest
 from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge
 
-from elasticai.preprocessor.arithmetic import int_arithmetic
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
 from elasticai.preprocessor.thresholding import Thresholding, ThresholdSettings
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
@@ -87,7 +87,7 @@ def test_template(
 ):
 
     # --- Build test data
-    cnv = int_arithmetic(total_bits=bitwidth, signed=True)
+    cnv = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=True))
     data_in = np.linspace(
         cnv.minimum_as_integer, cnv.maximum_as_integer, num=16, dtype=int, endpoint=True
     ).tolist()
@@ -141,7 +141,7 @@ def test_build(
         )
 
         # --- input data
-        cnv = int_arithmetic(total_bits=bitwidth, signed=True)
+        cnv = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=True))
         data_in = np.linspace(
             cnv.minimum_as_integer, cnv.maximum_as_integer, num=16, dtype=int, endpoint=True
         ).tolist()
@@ -173,7 +173,7 @@ def test_build_equal(
 ):
 
     id = 1
-    cnv = int_arithmetic(total_bits=bitwidth, signed=True)
+    cnv = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=True))
     data_in = np.array(
         [np.random.randint(cnv.minimum_as_integer, cnv.maximum_as_integer) for _ in range(8 * length)]
     )

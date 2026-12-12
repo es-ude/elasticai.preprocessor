@@ -7,7 +7,7 @@ from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge
 
 import elasticai.preprocessor_plugins.bram as dut
-from elasticai.preprocessor.arithmetic import int_arithmetic
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
 from elasticai.preprocessor.translation import load_and_build_form_plugin
 from elasticai.preprocessor_plugins.bram.utils import translate_path_to_int, write_mem_file
@@ -16,7 +16,7 @@ from elasticai.preprocessor_plugins.bram.utils import translate_path_to_int, wri
 @cocotb.test()
 @eai_testbench
 async def bram_read_write(dut, bitwidth: int, num_params: int, ram: list) -> None:
-    arith = int_arithmetic(total_bits=bitwidth, signed=False)
+    arith = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=False))
     period_clk = 5
 
     ram_data_out = [0 for _ in range(num_params)]

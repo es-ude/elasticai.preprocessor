@@ -6,7 +6,7 @@ from cocotb.clock import Clock, Timer
 from cocotb.triggers import RisingEdge
 from cocotb.utils import get_sim_time
 
-from elasticai.preprocessor.arithmetic import int_arithmetic, int_converter
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpConverter, FxpParams
 from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 from elasticai.preprocessor.waveform import WaveformGenerator
@@ -142,7 +142,7 @@ def test_build(
     num_trials: int,
     is_signed: bool,
 ):
-    conv = int_converter(total_bits=bitwidth - 1, signed=False)
+    conv = FxpConverter(FxpParams(total_bits=bitwidth - 1, frac_bits=0, signed=False))
     waveform = prepare_waveform(
         waveform="SINE_FULL", bitwidth=bitwidth, num_params=num_params, do_opt=True
     )
@@ -252,7 +252,7 @@ def test_template_external(
     num_trials: int,
     is_signed: bool,
 ):
-    conv = int_arithmetic(total_bits=bitwidth - 1, signed=False)
+    conv = FxpArithmetic(FxpParams(total_bits=bitwidth - 1, frac_bits=0, signed=False))
     waveform = [
         random.randint(a=conv.minimum_as_integer, b=conv.maximum_as_integer) for _ in range(num_params)
     ]

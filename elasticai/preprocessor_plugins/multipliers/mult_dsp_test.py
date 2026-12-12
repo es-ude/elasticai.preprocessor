@@ -3,7 +3,7 @@ import pytest
 from cocotb.triggers import Timer
 
 import elasticai.preprocessor_plugins.adders as adders
-from elasticai.preprocessor.arithmetic import int_arithmetic
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
 from elasticai.preprocessor.translation import load_and_build_form_plugin
 from elasticai.preprocessor_plugins.multipliers.utils import generate_mult_testdata
@@ -12,13 +12,13 @@ from elasticai.preprocessor_plugins.multipliers.utils import generate_mult_testd
 @cocotb.test()
 @eai_testbench
 async def mult_truthtable(dut, bitwidth: int, is_signed: bool):
-    arith = int_arithmetic(total_bits=bitwidth, signed=is_signed)
+    arith = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=is_signed))
     input_a = generate_mult_testdata(arith)
     input_a.extend([arith.minimum_as_integer, arith.maximum_as_integer])
     input_b = generate_mult_testdata(arith)
     input_b.extend([arith.maximum_as_integer, arith.minimum_as_integer])
 
-    arith_mult = int_arithmetic(total_bits=2 * bitwidth, signed=is_signed)
+    arith_mult = FxpArithmetic(FxpParams(total_bits=2 * bitwidth, frac_bits=0, signed=is_signed))
     for a, b in zip(input_a, input_b):
         dut.A.value = a
         dut.B.value = b

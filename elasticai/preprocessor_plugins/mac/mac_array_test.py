@@ -6,7 +6,7 @@ from cocotb.types import LogicArray
 from cocotb.utils import get_sim_time
 
 import elasticai.preprocessor_plugins.multipliers as multipliers
-from elasticai.preprocessor.arithmetic import int_converter
+from elasticai.preprocessor.arithmetic import FxpConverter, FxpParams
 from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
 from elasticai.preprocessor_plugins.mac import load_and_plugin
 
@@ -48,7 +48,7 @@ async def mac_tb(
     # Apply data and test
     dut.EN.value = 1
     await ClockCycles(dut.CLK_SYS, 4)
-    conv = int_converter(total_bits=bitwidth, signed=is_signed)
+    conv = FxpConverter(FxpParams(total_bits=bitwidth, frac_bits=0, signed=is_signed))
 
     for data0, gain0, bias0 in zip(data_in, weights_in, bias_in):
         dut.IN_BIAS.value = bias0

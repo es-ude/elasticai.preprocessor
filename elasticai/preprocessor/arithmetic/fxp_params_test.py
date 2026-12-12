@@ -1,5 +1,4 @@
 import pytest
-import torch
 
 from elasticai.preprocessor.arithmetic.fxp_converter import (
     FxpParams,
@@ -113,9 +112,6 @@ def test_integer_out_of_bounds(total_bits: int, frac_bits: int, is_signed: bool)
     rslt = [sets.integer_out_of_bounds(val) for val in stimuli]
     assert rslt == check
 
-    rslt = sets.integer_out_of_bounds(torch.asarray(stimuli)).tolist()
-    assert rslt == check
-
 
 @pytest.mark.parametrize("total_bits", [4, 8, 12, 16])
 @pytest.mark.parametrize("frac_bits", [0, 1, 2, 3])
@@ -138,9 +134,6 @@ def test_integer_overflow(total_bits: int, frac_bits: int, is_signed: bool) -> N
     rslt = [sets.integer_out_overflow(val) for val in stimuli]
     assert rslt == check
 
-    rslt = sets.integer_out_overflow(torch.asarray(stimuli)).tolist()
-    assert rslt == check
-
 
 @pytest.mark.parametrize("total_bits", [4, 8, 12, 16])
 @pytest.mark.parametrize("frac_bits", [0, 1, 2, 3])
@@ -161,9 +154,6 @@ def test_integer_underflow(total_bits: int, frac_bits: int, is_signed: bool) -> 
     check.extend(False for _ in range(sets.total_bits))
 
     rslt = [sets.integer_out_underflow(val) for val in stimuli]
-    assert rslt == check
-
-    rslt = sets.integer_out_underflow(torch.asarray(stimuli)).tolist()
     assert rslt == check
 
 
@@ -189,9 +179,6 @@ def test_rational_out_of_bounds(total_bits: int, frac_bits: int, is_signed: bool
     rslt = [sets.rational_out_of_bounds(val) for val in stimuli]
     assert rslt == check
 
-    rslt = sets.rational_out_of_bounds(torch.asarray(stimuli)).tolist()
-    assert rslt == check
-
 
 @pytest.mark.parametrize("total_bits", [4, 8, 12, 16])
 @pytest.mark.parametrize("frac_bits", [0, 1, 2, 3])
@@ -215,9 +202,6 @@ def test_rational_overflow(total_bits: int, frac_bits: int, is_signed: bool) -> 
     rslt = [sets.rational_out_overflow(val) for val in stimuli]
     assert rslt == check
 
-    rslt = sets.rational_out_overflow(torch.asarray(stimuli)).tolist()
-    assert rslt == check
-
 
 @pytest.mark.parametrize("total_bits", [4, 8, 12, 16])
 @pytest.mark.parametrize("frac_bits", [0, 1, 2, 3])
@@ -239,7 +223,4 @@ def test_rational_underflow(total_bits: int, frac_bits: int, is_signed: bool) ->
     check.extend(False for _ in range(sets.total_bits))
 
     rslt = [sets.rational_out_underflow(val) for val in stimuli]
-    assert rslt == check
-
-    rslt = sets.rational_out_underflow(torch.asarray(stimuli)).tolist()
     assert rslt == check

@@ -1,14 +1,9 @@
 from dataclasses import dataclass
 from math import ceil
-from typing import TypeVar, cast
+from operator import index
 
 from .fxp_arithmetic import FxpArithmetic
-from .fxp_params import (
-    ConvertableToFixedPointValues,
-    FxpParams,
-)
-
-T = TypeVar("T", bound=ConvertableToFixedPointValues)
+from .fxp_params import FxpParams
 
 
 @dataclass
@@ -24,16 +19,11 @@ class FxpConverter:
     def frac_bits(self) -> int:
         return self._config.frac_bits
 
-    def _round_to_integer(self, number: float | T) -> int | T:
+    def _round_to_integer(self, number: float) -> int:
         return FxpArithmetic(self._config).round_to_integer(number)
 
-    def _integer_to_twos(self, number):
-        if isinstance(number, ConvertableToFixedPointValues):
-            return int(self._convert_integer_to_twos(cast(T, number)))
-        else:
-            return self._convert_integer_to_twos(number)
-
-    def _convert_integer_to_twos(self, number):
+    def _integer_to_twos(self, number: int) -> int:
+        number = index(number)
         if self._config.integer_out_of_bounds(number):
             raise ValueError(
                 f"Value '{number}' cannot be represented with {self._config.total_bits} bits."

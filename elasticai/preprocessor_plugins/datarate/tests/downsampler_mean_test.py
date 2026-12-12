@@ -4,7 +4,7 @@ import pytest
 from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles
 
-from elasticai.preprocessor.arithmetic import int_arithmetic
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.downsampling import DownSampling, DownSamplingSettings, DownSamplingTargets
 from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
@@ -157,7 +157,7 @@ def test_build_equal(
         )
     )
 
-    arith = int_arithmetic(total_bits=bitwidth, signed=is_signed)
+    arith = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=is_signed))
     sig_in = np.linspace(
         start=arith.minimum_as_integer, stop=arith.maximum_as_integer, num=10 * num_dsr, dtype=int
     ).tolist()

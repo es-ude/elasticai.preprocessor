@@ -6,7 +6,7 @@ from cocotb.clock import Clock, Timer
 from cocotb.triggers import RisingEdge
 from cocotb.utils import get_sim_time
 
-from elasticai.preprocessor.arithmetic import int_arithmetic, int_converter
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpConverter, FxpParams
 from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 from elasticai.preprocessor.waveform import WaveformGenerator
@@ -138,7 +138,7 @@ def test_template_ext_trigger(
 def test_waveform_lut_full_ext_data(
     cocotb_test_fixture: CocotbTestFixture, bitwidth: int, num_params: int, num_trials: int
 ):
-    conv = int_arithmetic(total_bits=bitwidth, signed=True)
+    conv = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=True))
     waveform = [
         random.randint(a=conv.minimum_as_integer, b=conv.maximum_as_integer) for _ in range(num_params)
     ]
@@ -166,7 +166,7 @@ def test_waveform_lut_full_ext_data(
 @pytest.mark.parametrize("bitwidth, num_params, num_trials", [(6, 23, 3)])
 def test_build(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, num_params: int, num_trials: int):
 
-    conv = int_converter(total_bits=bitwidth, signed=True)
+    conv = FxpConverter(FxpParams(total_bits=bitwidth, frac_bits=0, signed=True))
 
     data = prepare_waveform(
         waveform="SINE_FULL",

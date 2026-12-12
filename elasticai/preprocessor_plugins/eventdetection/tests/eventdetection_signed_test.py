@@ -4,7 +4,7 @@ import pytest
 from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles
 
-from elasticai.preprocessor.arithmetic import int_arithmetic
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.eventdetection import (
     EventDetection,
     EventDetectionSettings,
@@ -150,7 +150,7 @@ def test_eventdetection_signed_sub_codesign(
     sets = EventDetectionSettings(window_size=10, method=EventDetectionTargets.Normal, out_invert=True)
     dut = EventDetection(settings=sets)
 
-    arith = int_arithmetic(total_bits=bitwidth, signed=True)
+    arith = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=True))
     data_in = np.random.randint(
         low=arith.minimum_as_integer, high=arith.maximum_as_integer + 1, size=(100,)
     )

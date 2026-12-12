@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Any
 
 from elasticai.preprocessor import get_path_to_project
-from elasticai.preprocessor.arithmetic import int_arithmetic
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.translation import load_and_build_form_plugin
 
 
@@ -13,9 +13,13 @@ def prepare_waveform(
 
     params = num_params if not do_opt else 4 * num_params - 3
 
-    arith = int_arithmetic(total_bits=bitwidth, signed=is_signed)
-    aclamp = int_arithmetic(
-        total_bits=bitwidth if not do_opt else bitwidth - 1, signed=is_signed if not do_opt else False
+    arith = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=is_signed))
+    aclamp = FxpArithmetic(
+        FxpParams(
+            total_bits=bitwidth if not do_opt else bitwidth - 1,
+            frac_bits=0,
+            signed=is_signed if not do_opt else False,
+        )
     )
     sig = (
         WaveformGenerator(sampling_rate=float(params - 1))

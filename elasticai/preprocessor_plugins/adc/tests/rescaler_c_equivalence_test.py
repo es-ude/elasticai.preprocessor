@@ -8,7 +8,7 @@ from elasticai.equichecker import CompileLoader, compare_values
 
 from elasticai.preprocessor import get_path_to_project
 from elasticai.preprocessor.adc import Rescaler, RescalerSettings, RescalerTargets
-from elasticai.preprocessor.arithmetic import int_arithmetic
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 from elasticai.preprocessor_plugins.adc.src.c_compile import build_rescaler
 
@@ -97,7 +97,9 @@ def test_adc_c_matches_python(
 
         out = loader.ffi().new(f"{c_type} *")
         calc_adc = loader.get("rescaling_data_0")
-        arith = int_arithmetic(total_bits=settings.total_bits, signed=settings.is_signed)
+        arith = FxpArithmetic(
+            FxpParams(total_bits=settings.total_bits, frac_bits=0, signed=settings.is_signed)
+        )
         data_in = np.random.randint(
             low=arith.minimum_as_integer, high=arith.maximum_as_integer, size=1000
         )
