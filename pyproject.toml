@@ -92,7 +92,7 @@ exclude = [".venv", "build*", "equi_checker", "plugins_c", "**/*_test.py", "**/d
 [tool.pytest]
 markers = ["hardware: a hardware test to validate func", "simulation: a slow simulation test"]
 minversion = "9.0"
-norecursedirs = ["plugins_c"]
+norecursedirs = [".*", "build", "dist", "plugins_c"]
 python_files = ["*_test.py"]
 pythonpath = ["."]
 testpaths = ["elasticai/*"]
