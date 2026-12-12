@@ -108,7 +108,8 @@ def test_template(
     num_params: int,
     is_signed: bool,
 ):
-    waveform = [31, 28, 24, 20, 16, 12, 8, 4, 0]
+    # zero inside the wave: the negative half has to stay at mid scale
+    waveform = [31, 28, 24, 20, 16, 12, 8, 0, 0]
 
     backup = cocotb_test_fixture.get_artifact_dir()
     with temporary_directory(backup) as tmpdir:
@@ -151,6 +152,7 @@ def test_template_trigger(
         random.randint(a=arith.minimum_as_integer, b=arith.maximum_as_integer) for _ in range(num_params)
     ]
     waveform[-1] = 0
+    waveform[-2] = 0  # zero inside the wave: negating it must give zero again
     check = reconstruct_signal(waveform=waveform, bitwidth=bitwidth, is_signed=is_signed, num_trials=1)
     waveform.reverse()
 

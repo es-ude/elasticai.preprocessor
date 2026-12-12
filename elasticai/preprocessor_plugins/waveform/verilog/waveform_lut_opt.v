@@ -3,10 +3,11 @@
 // Engineer:        AE
 //
 // Create Date: 	21.10.2024 12:38:44
+// Last Change:     12.12.2026, 17:16:57
 // Copied on: 	    §{date_copy_created}
 // Module Name:     LUT Generator for Storing/Calling Optimized (Quarter) Waveforms
 // Target Devices:  ASIC, FPGA
-// Tool Versions:   1v1
+// Tool Versions:   1v2
 // Description:     Digital Direct Syntheziser with Analog Signal Waveforms (§{LUTWIDTH} x §{BITWIDTH} bit)
 //                  LUT_DATA and LUT_DATA_EXT must be sorted in reversed way
 // Dependencies:    None
@@ -115,8 +116,8 @@ module LUT_WAVEFORM_OPT#(
                 cnt_phase <= cnt_phase;
                 cnt_wvf_pos <= cnt_wvf_pos;
             end
-            LUT_OUT <= (SIGNED_OUT) ?   ((cnt_phase == 2'd0) ? {1'd0, lut_data_int} : ((cnt_phase == 2'd1) ? {1'd0, lut_data_int} : ((cnt_phase == 2'd2) ? {1'd1, - lut_data_int}                            : ((LUT_END) ? {1'd0, lut_data_int} : {1'd1, - lut_data_int})))) :
-                                        ((cnt_phase == 2'd0) ? {1'd1, lut_data_int} : ((cnt_phase == 2'd1) ? {1'd1, lut_data_int} : ((cnt_phase == 2'd2) ? {1'd0, ({(BITWIDTH-'d1){1'd0}} - lut_data_int)}   : ((LUT_END) ? {1'd1, lut_data_int} : {1'd0, ({(BITWIDTH-'d1){1'd0}} - lut_data_int)}))));
+            LUT_OUT <= (SIGNED_OUT) ?   ((cnt_phase == 2'd0) ? {1'd0, lut_data_int} : ((cnt_phase == 2'd1) ? {1'd0, lut_data_int} : ((cnt_phase == 2'd2) ? -{1'd0, lut_data_int}                            : ((LUT_END) ? {1'd0, lut_data_int} : -{1'd0, lut_data_int})))) :
+                                        ((cnt_phase == 2'd0) ? {1'd1, lut_data_int} : ((cnt_phase == 2'd1) ? {1'd1, lut_data_int} : ((cnt_phase == 2'd2) ? {1'd1, {(BITWIDTH-'d1){1'd0}}} - {1'd0, lut_data_int}   : ((LUT_END) ? {1'd1, lut_data_int} : {1'd1, {(BITWIDTH-'d1){1'd0}}} - {1'd0, lut_data_int}))));
 
         end
     end

@@ -3,10 +3,11 @@
 // Engineer:        AE
 //
 // Create Date: 	30.07.2025, 09:57:24
+// Last Change:     12.12.2026, 17:16:57
 // Copied on: 	    §{date_copy_created}
 // Module Name:     BlockRam Generator for Storing/Calling Quarter Waveforms
 // Target Devices:  ASIC, FPGA
-// Tool Versions:   1v0
+// Tool Versions:   1v1
 // Description:     Digital Direct Syntheziser with Analog Signal Waveforms (§{BITWIDTH} x §{RAMWIDTH} bit)
 // Dependencies:    None
 //
@@ -61,8 +62,8 @@ module RAM_WAVEFORM_OPT#(
     assign RAM_END = (cnt_wvf_pos == RAMWIDTH -'d1);
 
     always@(TRGG_NEW_SAMPLE) begin
-        RAM_OUT = (SIGNED_OUT) ? ((cnt_phase == 2'd0) ? {1'd0, ram_dout} : ((cnt_phase == 2'd1) ? {1'd0, ram_dout} : ((cnt_phase == 2'd2) ? {1'd1, -ram_dout}                            : ((RAM_END) ? {1'd0, ram_dout} : {1'd1, - ram_dout})))) :
-                                  ((cnt_phase == 2'd0) ? {1'd1, ram_dout} : ((cnt_phase == 2'd1) ? {1'd1, ram_dout} : ((cnt_phase == 2'd2) ? {1'd0, {(BITWIDTH-'d1){1'd0}} - ram_dout}    : ((RAM_END) ? {1'd1, ram_dout} : {1'd0, ({(BITWIDTH-'d1){1'd0}} - ram_dout)}))));
+        RAM_OUT = (SIGNED_OUT) ? ((cnt_phase == 2'd0) ? {1'd0, ram_dout} : ((cnt_phase == 2'd1) ? {1'd0, ram_dout} : ((cnt_phase == 2'd2) ? -{1'd0, ram_dout}                            : ((RAM_END) ? {1'd0, ram_dout} : -{1'd0, ram_dout})))) :
+                                  ((cnt_phase == 2'd0) ? {1'd1, ram_dout} : ((cnt_phase == 2'd1) ? {1'd1, ram_dout} : ((cnt_phase == 2'd2) ? {1'd1, {(BITWIDTH-'d1){1'd0}}} - {1'd0, ram_dout}    : ((RAM_END) ? {1'd1, ram_dout} : {1'd1, {(BITWIDTH-'d1){1'd0}}} - {1'd0, ram_dout}))));
     end
 
     BRAM_SINGLE#(BITWIDTH-'d1, RAMWIDTH, PATH2MEM) BRAM (
