@@ -3,9 +3,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from elasticai.creator.arithmetic import int_arithmetic
 
 from elasticai.preprocessor import BuildPlatformTargets, DataTransient
+from elasticai.preprocessor.arithmetic import int_arithmetic
 
 from .rescaler import Rescaler, RescalerSettingsDefault, RescalerTargets
 

@@ -2,7 +2,8 @@ from copy import deepcopy
 from typing import overload
 
 import numpy as np
-from elasticai.creator.arithmetic import FxpArithmetic, FxpParams
+
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 
 
 class CommonDigitalFunctions:

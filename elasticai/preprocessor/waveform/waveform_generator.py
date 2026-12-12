@@ -5,18 +5,18 @@ from pathlib import Path
 from typing import Callable
 
 import numpy as np
-from elasticai.creator.arithmetic import FxpArithmetic, FxpParams, int_converter
-from elasticai.creator_plugins.bram.utils import translate_path_to_int, write_mem_file
 from scipy import signal
 
-import elasticai.creator_plugins.waveform.utils as hw_utils
-from elasticai.creator_plugins.waveform.c.waveform_lut_c import generate_waveform_lut_template
+import elasticai.preprocessor_plugins.waveform.utils as hw_utils
 from elasticai.preprocessor._check_funcs import check_keylist_elements_any
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams, int_converter
 from elasticai.preprocessor.translation.ir2c import (
     generate_c_files,
     get_embedded_datatype,
     replace_variables_with_parameters,
 )
+from elasticai.preprocessor_plugins.bram.utils import translate_path_to_int, write_mem_file
+from elasticai.preprocessor_plugins.waveform.c.waveform_lut_c import generate_waveform_lut_template
 
 
 @dataclass(frozen=True)

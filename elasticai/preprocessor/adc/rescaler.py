@@ -3,9 +3,9 @@ from enum import Enum
 from pathlib import Path
 
 import numpy as np
-from elasticai.creator.arithmetic import FxpArithmetic, FxpParams
 
 from elasticai.preprocessor._basics import DataTransient, PreprocessingModule
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.sequential import BuildPlatformTargets
 
 
@@ -181,7 +181,7 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
     def _create_design_c(
         self, id: str, path2save: Path, bitwidth_input: int, define_path: str = "src"
     ) -> None:
-        from elasticai.creator_plugins.adc.src import c_compile
+        from elasticai.preprocessor_plugins.adc.src import c_compile
 
         c_compile.build_rescaler(
             id=id,

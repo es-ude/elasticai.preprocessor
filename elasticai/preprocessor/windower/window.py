@@ -219,7 +219,7 @@ class WindowSequencer(PreprocessingModule[DataTransient, DataWaveform]):
             )
 
     def _create_design_verilog(self, id: str, bitwidth: int, signed: bool, path2save: Path) -> None:
-        import elasticai.creator_plugins.windower as hw_windower
+        import elasticai.preprocessor_plugins.windower as hw_windower
 
         window_length = self._settings.window_length
         overlap_length = self._settings.overlap_length
@@ -249,7 +249,7 @@ class WindowSequencer(PreprocessingModule[DataTransient, DataWaveform]):
         signed: bool,
         path2save: Path,
     ) -> None:
-        from elasticai.creator_plugins.windower.src import c_compile
+        from elasticai.preprocessor_plugins.windower.src import c_compile
 
         match self._settings.method_window:
             case WindowerTargets.Sequence:

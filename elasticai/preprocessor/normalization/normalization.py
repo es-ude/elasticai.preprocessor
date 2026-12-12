@@ -115,7 +115,7 @@ class DataNormalization(PreprocessingModule[DataTransient, DataTransient]):
             )
 
     def _create_design_c(self, id: str, bitwidth: int, signed: bool, path2save: Path) -> None:
-        from elasticai.creator_plugins.normalization.src import c_compile
+        from elasticai.preprocessor_plugins.normalization.src import c_compile
 
         method = self._settings.method
         if method not in (DataNormalizationTargets.Minmax, DataNormalizationTargets.Zscore):
