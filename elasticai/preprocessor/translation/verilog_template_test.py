@@ -253,6 +253,6 @@ def test_missing_parameter_raises() -> None:
 
 
 def test_read_text_returns_lines_of_package_file() -> None:
-    lines = list(read_text("elasticai.preprocessor_plugins.adders", "verilog/adder_half.v"))
+    lines = list(read_text("elasticai.preprocessor_plugins.multipliers", "verilog/adder_half.v"))
     assert any(line.startswith("module ADDER_HALF") for line in lines)
     assert not any(line.endswith("\n") for line in lines)

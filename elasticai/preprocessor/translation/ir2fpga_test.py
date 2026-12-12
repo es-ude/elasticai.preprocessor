@@ -10,14 +10,14 @@ def test_load_and_build_form_plugin() -> None:
         path2save.mkdir(parents=True, exist_ok=True)
 
         load_and_build_form_plugin(
-            type="adder_ripple_carry_signed",
+            type="mult_lut_signed",
             id="0",
             params={"BITWIDTH": 8},
-            packages=["adders"],
+            packages=["multipliers"],
             path2save=path2save,
         )
 
-        files_check = ["adder_half.v", "adder_ripple_carry_signed_0.v", "adder_full.v"]
+        files_check = ["adder_half.v", "mult_lut_signed_0.v", "adder_full.v"]
         files_check.sort()
         files_avai = [file.name for file in path2save.glob("*.*")]
         files_avai.sort()

@@ -26,5 +26,7 @@ async def adder_truthtable(dut):
 @pytest.mark.simulation
 def test_adder_full(cocotb_test_fixture: CocotbTestFixture):
     cocotb_test_fixture.set_top_module_name("ADDER_FULL")
-    cocotb_test_fixture.add_srcs_from_package("adders", "verilog/adder_half.v")
+    cocotb_test_fixture.add_srcs_from_package(
+        "elasticai.preprocessor_plugins.multipliers", "verilog/adder_half.v"
+    )
     cocotb_test_fixture.run(params={}, defines={})

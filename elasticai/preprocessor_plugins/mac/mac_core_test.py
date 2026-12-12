@@ -9,7 +9,6 @@ from cocotb.triggers import ClockCycles, ReadOnly, RisingEdge
 from cocotb.types import LogicArray
 from cocotb.utils import get_sim_time
 
-import elasticai.preprocessor_plugins.adders as adders
 import elasticai.preprocessor_plugins.multipliers as multipliers
 from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpConverter, FxpParams
 from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
@@ -252,7 +251,7 @@ def test_template_lut(
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_package("mac", "verilog/mac_core.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_lut_signed.v")
-    cocotb_test_fixture.add_srcs_from_package(adders, "verilog/adder_*.v")
+    cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/adder_*.v")
     cocotb_test_fixture.run(
         params={
             "BITWIDTH": bitwidth,
@@ -286,7 +285,7 @@ def test_template_dadda(
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_package("mac", "verilog/mac_core.v")
     cocotb_test_fixture.add_srcs_from_package(multipliers, f"verilog/mult_dadda_s{bitwidth}.v")
-    cocotb_test_fixture.add_srcs_from_package(adders, "verilog/adder_*.v")
+    cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/adder_*.v")
     cocotb_test_fixture.run(
         params={
             "BITWIDTH": bitwidth,

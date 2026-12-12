@@ -194,7 +194,7 @@ def test_build_lut(
         type="mult_lut_signed",
         id="",
         params={"BITWIDTH": bitwidth},
-        packages=["multipliers", "adders"],
+        packages=["multipliers"],
         path2save=build_dir,
     )
 
