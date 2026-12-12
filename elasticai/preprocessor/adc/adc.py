@@ -5,12 +5,12 @@ from logging import Logger, getLogger
 from pathlib import Path
 
 import numpy as np
-from elasticai.creator.arithmetic import FxpArithmetic, FxpParams
-from elasticai.creator_plugins.bram.utils import translate_path_to_int, write_mem_file
 from scipy.signal import resample_poly
 
 from elasticai.preprocessor._basics import DataTransient, PreprocessingModule
 from elasticai.preprocessor._common_func import CommonDigitalFunctions
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
+from elasticai.preprocessor_plugins.bram.utils import translate_path_to_int, write_mem_file
 
 
 class ConversionResamplerTargets(Enum):
@@ -304,7 +304,7 @@ class ConversionResampler(PreprocessingModule[DataTransient, DataTransient]):
     def _create_design_c(
         self, id: str, path2save: Path, data: list, trgg: list, define_path: str = "src"
     ):
-        from elasticai.creator_plugins.adc.src import c_compile
+        from elasticai.preprocessor_plugins.adc.src import c_compile
 
         use_trgg = len(self._trgg) > 0
         if use_trgg:
@@ -328,7 +328,7 @@ class ConversionResampler(PreprocessingModule[DataTransient, DataTransient]):
             )
 
     def _create_design_verilog(self, id: str, path2save: Path, data: list, trgg: list) -> None:
-        from elasticai.creator_plugins.adc.utils import load_and_plugin
+        from elasticai.preprocessor_plugins.adc.utils import load_and_plugin
 
         use_trgg = len(self._trgg) > 0
 

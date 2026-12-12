@@ -5,9 +5,9 @@ from pathlib import Path
 
 import numpy as np
 
-import elasticai.creator_plugins.thresholding.utils as hw_utils
-from elasticai.creator_plugins.thresholding.src import c_compile
+import elasticai.preprocessor_plugins.thresholding.utils as hw_utils
 from elasticai.preprocessor._basics import DataTransient, PreprocessingModule
+from elasticai.preprocessor_plugins.thresholding.src import c_compile
 
 
 class ThresholdTargets(Enum):

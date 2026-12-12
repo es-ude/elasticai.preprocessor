@@ -4,9 +4,9 @@ from pathlib import Path
 
 import numpy as np
 
-import elasticai.creator_plugins.datarate as datarate_filters
-from elasticai.creator_plugins.datarate.src import c_compile
+import elasticai.preprocessor_plugins.datarate as datarate_filters
 from elasticai.preprocessor._basics import DataTransient, PreprocessingModule
+from elasticai.preprocessor_plugins.datarate.src import c_compile
 
 
 class DownSamplingTargets(Enum):

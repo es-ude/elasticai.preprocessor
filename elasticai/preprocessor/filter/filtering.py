@@ -6,9 +6,8 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import scipy.signal as scft
-from elasticai.creator.arithmetic import FxpArithmetic, FxpConverter, FxpParams
 
-import elasticai.creator_plugins.filter_data as hw_filters
+import elasticai.preprocessor_plugins.filter_data as hw_filters
 from elasticai.preprocessor._basics import DataTransient, PreprocessingModule
 from elasticai.preprocessor._common_func import CommonDigitalFunctions
 from elasticai.preprocessor._plot_helper import (
@@ -16,6 +15,7 @@ from elasticai.preprocessor._plot_helper import (
     get_textsize_paper,
     save_figure,
 )
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpConverter, FxpParams
 
 
 class FilterTargets(Enum):
@@ -526,7 +526,7 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
         hw_filters.load_and_plugin(packages=["filter_data"], path2save=path2save, **params)
 
     def _create_design_c(self, id: str, bitwidth: int, signed: bool, path2save: Path) -> None:
-        from elasticai.creator_plugins.filter_data.src import c_compile
+        from elasticai.preprocessor_plugins.filter_data.src import c_compile
 
         filter_type = self._settings.method
         filter_structure = self._settings.b_type

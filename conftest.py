@@ -1,6 +1,6 @@
 from hypothesis import HealthCheck, settings
 
-pytest_plugins = ["elasticai.creator.testing"]
+pytest_plugins = ["elasticai.preprocessor.testing"]
 
 # numpy-heavy tests have a varying runtime, therefore no per-example deadline
 settings.register_profile("default", deadline=None, suppress_health_check=[HealthCheck.too_slow])

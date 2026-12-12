@@ -4,13 +4,13 @@ description = "Python Extension for Hardware-Aware Signal Processing"
 readme = "README.md"
 requires-python = ">=3.12, <3.14"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "LICENSE.elasticai-creator"]
 authors = [{ name = "Andreas Erbsloeh", email = "andreas.erbsloeh@uni-due.de" }, { name = "Florian Hettstedt", email = "florian.hettstedt@uni-due.de" }]
 keywords = ["embedded hardware", "hardware-software co-design", "quantization", "signal preprocessing"]
 dependencies = [
-  "elasticai-creator",
   "numpy>=2.4.6",
   "scipy>=1.17.1",
+  "torch>=2.0",
 ]
 dynamic = ["version"]
 
@@ -139,5 +139,4 @@ exclude = [
 default-groups = ["dev", "docs", "test", "lint", "example"]
 
 [tool.uv.sources]
-elasticai-creator = { git = "https://github.com/es-ude/elastic-ai.creator.git", branch = "main" }
 elasticai-equi-checker = { git = "https://github.com/es-ude/elasticai.equi-checker.git", branch = "main" }

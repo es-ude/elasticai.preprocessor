@@ -173,7 +173,7 @@ class EventPreprocessor:
         signed: bool,
         path2save: Path,
     ) -> None:
-        from elasticai.creator_plugins.eventdetection.src import c_compile
+        from elasticai.preprocessor_plugins.eventdetection.src import c_compile
 
         match self._settings.method:
             case EventPreprocessorsTargets.Normal:

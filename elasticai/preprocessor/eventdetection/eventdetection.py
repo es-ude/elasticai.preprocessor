@@ -5,8 +5,8 @@ from pathlib import Path
 
 import numpy as np
 
-from elasticai.creator_plugins.eventdetection.src import c_compile
 from elasticai.preprocessor._common_func import CommonDigitalFunctions
+from elasticai.preprocessor_plugins.eventdetection.src import c_compile
 
 
 class EventDetectionTargets(Enum):
@@ -173,7 +173,7 @@ class EventDetection:
         signed: bool,
         path2save: Path,
     ) -> None:
-        from elasticai.creator_plugins.eventdetection.utils import load_and_plugin
+        from elasticai.preprocessor_plugins.eventdetection.utils import load_and_plugin
 
         module_appendix = "un" if not signed else ""
         thr_on, thr_off = self._type_hysteresis(0)

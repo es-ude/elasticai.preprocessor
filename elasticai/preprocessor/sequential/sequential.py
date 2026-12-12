@@ -155,7 +155,7 @@ class PreprocessingSequential:
     def _create_sequential_verilog(
         settings: CreateSequentialSettings, num_inputs: int, num_outputs: int
     ) -> None:
-        from elasticai.creator_plugins.sequential.utils import load_and_plugin
+        from elasticai.preprocessor_plugins.sequential.utils import load_and_plugin
 
         load_and_plugin(
             type="sequential",
@@ -173,7 +173,7 @@ class PreprocessingSequential:
     def _create_sequential_c(
         settings: CreateSequentialSettings, num_inputs: int, num_outputs: int
     ) -> None:
-        from elasticai.creator_plugins.sequential.src.sequential_c import build_sequential
+        from elasticai.preprocessor_plugins.sequential.src.sequential_c import build_sequential
 
         build_sequential(
             seq_id="PREPROCESSING_0",
