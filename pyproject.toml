@@ -2,9 +2,9 @@
 name = "elasticai.preprocessor"
 description = "Python Extension for Hardware-Aware Signal Processing"
 readme = "README.md"
-requires-python = ">=3.12, <3.14"
+requires-python = ">=3.12, <3.15"  # due to cocotb
 license = "MIT"
-license-files = ["LICENSE", "LICENSE.elasticai-creator"]
+license-files = ["LICENSE"]
 authors = [{ name = "Andreas Erbsloeh", email = "andreas.erbsloeh@uni-due.de" }, { name = "Florian Hettstedt", email = "florian.hettstedt@uni-due.de" }]
 keywords = ["embedded hardware", "hardware-software co-design", "quantization", "signal preprocessing"]
 dependencies = [
@@ -45,8 +45,9 @@ lint = [
   "ty>=0.0.41",
 ]
 test = [
-  "cocotb>=2.0.1",
+  "cocotb>=2.1",
   "elasticai-equi-checker",
+  "fpga-build-tools",
   "hypothesis>=6.150.0",
   "pytest>=9.0.3",
   "pytest-rerunfailures>=16.3",
@@ -138,5 +139,12 @@ exclude = [
 [tool.uv]
 default-groups = ["dev", "docs", "test", "lint", "example"]
 
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
 [tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
 elasticai-equi-checker = { git = "https://github.com/es-ude/elasticai.equi-checker.git", branch = "main" }
+fpga-build-tools = { git = "https://github.com/AErbsloeh/fpga_build_tools", branch = "main" }
