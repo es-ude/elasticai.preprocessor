@@ -229,7 +229,7 @@ def test_build(
 
 @pytest.mark.simulation
 @pytest.mark.parametrize("bitwidth, num_params", [(6, 21)])
-@pytest.mark.parametrize("is_signed", [False])
+@pytest.mark.parametrize("is_signed", [True, False])
 def test_codesign(
     cocotb_test_fixture: CocotbTestFixture, bitwidth: int, num_params: int, is_signed: bool
 ):

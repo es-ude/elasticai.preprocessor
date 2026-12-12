@@ -53,9 +53,14 @@ def build_testdata_min(
     return data, weights, bias
 
 
-def model_mac(bias: int, weights: list, data: list, bitwidth: int, is_signed: bool) -> int:
+def model_mac(
+    bias: int, weights: list, data: list, bitwidth: int, is_signed: bool, bits_scale_dout: int = 0
+) -> int:
+    """MAC_CORE rounds half up before cutting off bits_scale_dout bits"""
     arith = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=is_signed))
-    return arith.clamp(bias + int(np.sum(np.array(weights) * np.array(data))))
+    round_half = (1 << bits_scale_dout) >> 1
+    total = bias + int(np.sum(np.array(weights) * np.array(data))) + round_half
+    return arith.clamp(total >> bits_scale_dout)
 
 
 @cocotb.test()
@@ -69,6 +74,7 @@ async def mac_calculation(
     data_in: list[list[int]],
     weights_in: list[list[int]],
     bias_in: list[int],
+    bits_scale_dout: int = 0,
 ):
     period_clk = 2
 
@@ -77,6 +83,7 @@ async def mac_calculation(
     dut.EN.value = 0
     dut.DO_CALC.value = 0
     dut.DO_CLEAR.value = 0
+    dut.DO_BIAS.value = 0
     dut.IN_BIAS.value = 0
     dut.IN_WEIGHTS.value = 0
     dut.IN_DATA.value = 0
@@ -125,6 +132,7 @@ async def mac_calculation(
             data=data0,
             bitwidth=bitwidth,
             is_signed=is_signed,
+            bits_scale_dout=bits_scale_dout,
         )
         dt = int((t1 - t0) / period_clk)
         assert dt == int(num_params / num_mult) + 1
@@ -293,6 +301,41 @@ def test_template_dadda(
             "BITS_OVERSIZE": int(np.ceil(np.log2(num_params))),
             "BITS_SCALE_BIAS": 0,
             "BITS_SCALE_DOUT": 0,
+        },
+        defines={},
+    )
+
+
+@pytest.mark.simulation
+@pytest.mark.parametrize("bitwidth", [6, 8])
+@pytest.mark.parametrize("num_params", [8])
+@pytest.mark.parametrize("num_mult", [2])
+@pytest.mark.parametrize("is_signed", [True])
+@pytest.mark.parametrize("bits_scale_dout", [1, 5])
+def test_template_rounding(
+    cocotb_test_fixture: CocotbTestFixture,
+    bitwidth: int,
+    num_params: int,
+    num_mult: int,
+    is_signed: bool,
+    bits_scale_dout: int,
+):
+    data0, weights0, bias0 = build_testdata(
+        bitwidth=bitwidth, num_params=num_params, is_signed=is_signed, repeats=32
+    )
+    cocotb_test_fixture.write({"data_in": data0, "weights_in": weights0, "bias_in": bias0})
+
+    cocotb_test_fixture.set_top_module_name("MAC_CORE")
+    cocotb_test_fixture.clear_srcs()
+    cocotb_test_fixture.add_srcs_from_package("mac", "verilog/mac_core.v")
+    cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/mult_dsp_signed.v")
+    cocotb_test_fixture.run(
+        params={
+            "BITWIDTH": bitwidth,
+            "NUM_MULT": num_mult,
+            "BITS_OVERSIZE": int(np.ceil(np.log2(num_params))),
+            "BITS_SCALE_BIAS": 0,
+            "BITS_SCALE_DOUT": bits_scale_dout,
         },
         defines={},
     )
