@@ -149,10 +149,10 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
         if self._settings.method == FilterTargets.FIR:
             quant_a = [1.0]
         else:
-            quant_a = list(map(arith.cut_as_rational, self._coeff_a.tolist()))  # type: ignore
+            quant_a = list(map(arith.cut_as_rational, self._coeff_a.tolist()))
         error_a = self._coeff_a - np.asarray(quant_a)
 
-        quant_b = list(map(arith.cut_as_rational, self._coeff_b.tolist()))  # type: ignore
+        quant_b = list(map(arith.cut_as_rational, self._coeff_b.tolist()))
         error_b = self._coeff_b - np.asarray(quant_b)
         return FilterCoeffs(
             b=quant_b,

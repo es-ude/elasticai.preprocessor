@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from elasticai.preprocessor import BuildPlatformTargets, DataTransient
-from elasticai.preprocessor.arithmetic import int_arithmetic
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 
 from .rescaler import Rescaler, RescalerSettingsDefault, RescalerTargets
 
@@ -98,7 +98,9 @@ def sym_data(is_signed: bool) -> np.ndarray:
 
 @pytest.mark.parametrize("total_bits, frac_bits, is_signed", BIT_CONFIGS)
 def test_int_sym_dtype_range_and_monotonic(total_bits: int, frac_bits: int, is_signed: bool) -> None:
-    qmax = int_arithmetic(total_bits=total_bits, signed=is_signed).maximum_as_integer
+    qmax = FxpArithmetic(
+        FxpParams(total_bits=total_bits, frac_bits=0, signed=is_signed)
+    ).maximum_as_integer
     out = make_rescaler(RescalerTargets.IntSym, total_bits, frac_bits, is_signed).forward(
         sym_data(is_signed)
     )
@@ -143,7 +145,7 @@ def test_int_asym_uint8_exact(is_signed: bool, shift: int, dtype: type) -> None:
 
 @pytest.mark.parametrize("total_bits, frac_bits, is_signed", BIT_CONFIGS)
 def test_int_asym_full_range_and_monotonic(total_bits: int, frac_bits: int, is_signed: bool) -> None:
-    arith = int_arithmetic(total_bits=total_bits, signed=is_signed)
+    arith = FxpArithmetic(FxpParams(total_bits=total_bits, frac_bits=0, signed=is_signed))
     qmin, qmax = arith.minimum_as_integer, arith.maximum_as_integer
     data = np.sort(rand_int(-300, 700, 1001, seed=6))
     data[0], data[-1] = -300, 699

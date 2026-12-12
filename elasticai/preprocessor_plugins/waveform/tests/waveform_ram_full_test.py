@@ -7,7 +7,7 @@ from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge
 from cocotb.utils import get_sim_time
 
 import elasticai.preprocessor_plugins.bram as bram
-from elasticai.preprocessor.arithmetic import int_arithmetic
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 from elasticai.preprocessor.waveform import WaveformGenerator
@@ -158,7 +158,7 @@ def test_template_trigger(
     num_params: int,
     is_signed: bool,
 ):
-    arith = int_arithmetic(total_bits=bitwidth - 1, signed=is_signed)
+    arith = FxpArithmetic(FxpParams(total_bits=bitwidth - 1, frac_bits=0, signed=is_signed))
     waveform = [
         arith.to_twos(random.randint(a=arith.minimum_as_integer, b=arith.maximum_as_integer))
         for _ in range(num_params)

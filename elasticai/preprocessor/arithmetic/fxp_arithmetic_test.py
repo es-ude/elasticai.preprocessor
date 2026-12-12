@@ -95,7 +95,6 @@ def test_integer_to_rational(
         (2, 1, False, 0.5, 0.5),
         (2, 1, False, 0.0, 0.0),
         (3, 2, False, 1.0, 1.0),
-        (3, 2, False, [1.0, 0.5], [1.0, 0.5]),
     ],
 )
 def test_rational_to_rational_cut(
@@ -116,7 +115,6 @@ def test_rational_to_rational_cut(
         (2, 1, False, 0.5, 0.5),
         (2, 1, False, 0.0, 0.0),
         (3, 2, False, 1.0, 1.0),
-        (3, 2, False, [1.0, 0.5], [1.0, 0.5]),
     ],
 )
 def test_rational_to_rational_round(
@@ -126,3 +124,111 @@ def test_rational_to_rational_round(
         FxpParams(total_bits=total_bits, frac_bits=frac_bits, signed=signed)
     ).round_to_rational(val_in)
     assert result == val_out
+
+
+@pytest.mark.parametrize("total_bits", [4, 8, 12, 16])
+@pytest.mark.parametrize("frac_bits", [0, 1, 2, 3])
+@pytest.mark.parametrize("is_signed", [False, True])
+def test_clamp_float(total_bits: int, frac_bits: int, is_signed: bool) -> None:
+    sets = FxpParams(total_bits=total_bits, frac_bits=frac_bits, signed=is_signed)
+    config = FxpArithmetic(fxp_params=sets)
+
+    stimuli = list()
+    stimuli.extend(
+        sets.minimum_as_rational - (sets.total_bits - val) * sets.minimum_step_as_rational
+        for val in range(sets.total_bits)
+    )
+    stimuli.extend(
+        sets.minimum_as_rational + val * sets.minimum_step_as_rational for val in range(sets.total_bits)
+    )
+    stimuli.extend(
+        sets.maximum_as_rational - (sets.total_bits - val) * sets.minimum_step_as_rational
+        for val in range(sets.total_bits)
+    )
+    stimuli.extend(
+        sets.maximum_as_rational + val * sets.minimum_step_as_rational for val in range(sets.total_bits)
+    )
+
+    check = list()
+    check.extend(sets.minimum_as_rational for _ in range(sets.total_bits))
+    check.extend(
+        sets.minimum_as_rational + val * sets.minimum_step_as_rational for val in range(sets.total_bits)
+    )
+    check.extend(
+        sets.maximum_as_rational - (sets.total_bits - val) * sets.minimum_step_as_rational
+        for val in range(sets.total_bits)
+    )
+    check.extend(sets.maximum_as_rational for _ in range(sets.total_bits))
+
+    result = [config.clamp(val) for val in stimuli]
+    assert result == check
+
+
+@pytest.mark.parametrize("total_bits", [4, 8, 12, 16])
+@pytest.mark.parametrize("frac_bits", [0, 1, 2, 3])
+@pytest.mark.parametrize("is_signed", [False, True])
+def test_clamp_integer(total_bits: int, frac_bits: int, is_signed: bool) -> None:
+    sets = FxpParams(total_bits=total_bits, frac_bits=frac_bits, signed=is_signed)
+    config = FxpArithmetic(fxp_params=sets)
+
+    stimuli = list()
+    stimuli.extend(sets.minimum_as_integer - sets.total_bits + val for val in range(sets.total_bits))
+    stimuli.extend(sets.minimum_as_integer + val for val in range(sets.total_bits))
+    stimuli.extend(sets.maximum_as_integer - sets.total_bits + val for val in range(sets.total_bits))
+    stimuli.extend(sets.maximum_as_integer + val for val in range(sets.total_bits))
+
+    check = list()
+    check.extend(sets.minimum_as_integer for _ in range(sets.total_bits))
+    check.extend(sets.minimum_as_integer + val for val in range(sets.total_bits))
+    check.extend(sets.maximum_as_integer - sets.total_bits + val for val in range(sets.total_bits))
+    check.extend(sets.maximum_as_integer for _ in range(sets.total_bits))
+
+    result = [config.clamp(val) for val in stimuli]
+    assert result == check
+
+
+@pytest.mark.parametrize(
+    "total_bits, frac_bits, is_signed, val_in, expected",
+    [
+        (2, 1, True, -1, True),
+        (2, 1, True, 0, False),
+        (2, 1, True, 1, True),
+        (2, 1, False, 0, False),
+        (2, 1, False, 2, True),
+        (2, 1, False, 3, False),
+        (8, 4, True, -128, True),
+        (8, 4, True, -60, False),
+        (8, 4, False, 1, True),
+        (8, 4, False, 254, False),
+    ],
+)
+def test_is_power_2(total_bits: int, frac_bits: int, is_signed: bool, val_in, expected: bool) -> None:
+    sets = FxpArithmetic(FxpParams(total_bits=total_bits, frac_bits=frac_bits, signed=is_signed))
+
+    results = sets.is_power_of_2(val_in)
+    assert results == expected
+
+
+@pytest.mark.parametrize(
+    "total_bits, frac_bits, is_signed, val_in, expected",
+    [
+        (2, 1, True, -1, 3),
+        (2, 1, True, -0.5, 1.5),
+        (2, 1, True, 1, 1),
+        (2, 1, False, 1, 1),
+        (2, 1, False, 1.0, 1.0),
+        (8, 3, True, -8.125, 23.875),
+        (8, 3, False, 1.0, 1.0),
+    ],
+)
+def test_to_twos(
+    total_bits: int,
+    frac_bits: int,
+    is_signed: bool,
+    val_in: int | float,
+    expected: int | float,
+) -> None:
+    sets = FxpArithmetic(FxpParams(total_bits=total_bits, frac_bits=frac_bits, signed=is_signed))
+
+    result = sets.to_twos(val_in)
+    assert result == expected

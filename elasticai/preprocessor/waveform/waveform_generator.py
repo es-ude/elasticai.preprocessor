@@ -9,7 +9,7 @@ from scipy import signal
 
 import elasticai.preprocessor_plugins.waveform.utils as hw_utils
 from elasticai.preprocessor._check_funcs import check_keylist_elements_any
-from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams, int_converter
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpConverter, FxpParams
 from elasticai.preprocessor.translation.ir2c import (
     generate_c_files,
     get_embedded_datatype,
@@ -405,8 +405,12 @@ class WaveformGenerator:
     ) -> list[int]:
         self._logger.debug("Creating Verilog design for Waveform Player")
         path2save.mkdir(parents=True, exist_ok=True)
-        conv = int_converter(
-            total_bits=bitwidth if not do_opt else bitwidth - 1, signed=is_signed if not do_opt else False
+        conv = FxpConverter(
+            FxpParams(
+                total_bits=bitwidth if not do_opt else bitwidth - 1,
+                frac_bits=0,
+                signed=is_signed if not do_opt else False,
+            )
         )
         wvf = hw_utils.prepare_waveform(
             waveform=waveform,

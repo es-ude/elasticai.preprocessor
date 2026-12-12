@@ -8,7 +8,7 @@ import pytest
 from elasticai.equichecker import CompileLoader, compare_values
 
 from elasticai.preprocessor import get_path_to_project
-from elasticai.preprocessor.arithmetic import int_arithmetic
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.eventdetection import (
     EventDetection,
     EventDetectionSettings,
@@ -116,7 +116,7 @@ def test_generated_eventdetection_c_matches_python_frame(
         )
         loader.load()
 
-        arith = int_arithmetic(total_bits=bitwidth, signed=is_signed)
+        arith = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=is_signed))
         input_frame = np.linspace(
             start=arith.minimum_as_integer,
             stop=arith.maximum_as_integer,

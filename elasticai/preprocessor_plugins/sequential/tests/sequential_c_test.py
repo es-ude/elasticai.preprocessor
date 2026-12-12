@@ -7,7 +7,7 @@ import pytest
 from elasticai.equichecker import CompileLoader, compare_values
 
 from elasticai.preprocessor import get_path_to_project
-from elasticai.preprocessor.arithmetic import int_arithmetic
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 from elasticai.preprocessor_plugins.sequential.src.sequential_c import build_sequential
 
@@ -70,7 +70,7 @@ def test_simulation(
         )
         loader.load()
 
-        arith = int_arithmetic(total_bits=bitwidth_inp, signed=is_signed)
+        arith = FxpArithmetic(FxpParams(total_bits=bitwidth_inp, frac_bits=0, signed=is_signed))
         data_in = np.random.randint(low=arith.minimum_as_integer, high=arith.maximum_as_integer, size=1)
 
         seq = loader.get("sequential_0")

@@ -4,20 +4,20 @@ import cocotb
 import pytest
 from cocotb.triggers import Timer
 
-from elasticai.preprocessor.arithmetic import int_arithmetic
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
 from elasticai.preprocessor.translation import load_and_build_form_plugin
 
 
 def adder_model(a: int, b: int, bitwidth: int, signed: bool) -> int:
-    arith = int_arithmetic(total_bits=bitwidth + 1, signed=signed)
+    arith = FxpArithmetic(FxpParams(total_bits=bitwidth + 1, frac_bits=0, signed=signed))
     return arith.clamp(a + b)
 
 
 @cocotb.test()
 @eai_testbench
 async def adder_truthtable(dut, bitwidth: int, is_signed: bool):
-    arith = int_arithmetic(total_bits=bitwidth, signed=is_signed)
+    arith = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=is_signed))
     limits = [arith.minimum_as_integer, arith.maximum_as_integer]
     for _ in range(256):
         A = random.randint(a=limits[0], b=limits[1])

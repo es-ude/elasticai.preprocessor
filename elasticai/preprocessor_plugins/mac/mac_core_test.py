@@ -11,14 +11,14 @@ from cocotb.utils import get_sim_time
 
 import elasticai.preprocessor_plugins.adders as adders
 import elasticai.preprocessor_plugins.multipliers as multipliers
-from elasticai.preprocessor.arithmetic import int_arithmetic, int_converter
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpConverter, FxpParams
 from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
 
 
 def build_testdata(
     bitwidth: int, num_params: int, is_signed: bool, repeats: int = 16
 ) -> tuple[list[list[int]], list[list[int]], list[int]]:
-    arith = int_arithmetic(total_bits=bitwidth, signed=is_signed)
+    arith = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=is_signed))
 
     data = [
         [randint(arith.minimum_as_integer, arith.maximum_as_integer) for _ in range(num_params)]
@@ -35,7 +35,7 @@ def build_testdata(
 def build_testdata_max(
     bitwidth: int, num_params: int, is_signed: bool, repeats: int = 16
 ) -> tuple[list[list[int]], list[list[int]], list[int]]:
-    arith = int_arithmetic(total_bits=bitwidth, signed=is_signed)
+    arith = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=is_signed))
 
     data = [[arith.maximum_as_integer for _ in range(num_params)] for _ in range(repeats)]
     weights = [[arith.maximum_as_integer for _ in range(num_params)] for _ in range(repeats)]
@@ -46,7 +46,7 @@ def build_testdata_max(
 def build_testdata_min(
     bitwidth: int, num_params: int, is_signed: bool, repeats: int = 16
 ) -> tuple[list[list[int]], list[list[int]], list[int]]:
-    arith = int_arithmetic(total_bits=bitwidth, signed=is_signed)
+    arith = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=is_signed))
 
     data = [[arith.minimum_as_integer for _ in range(num_params)] for _ in range(repeats)]
     weights = [[arith.maximum_as_integer for _ in range(num_params)] for _ in range(repeats)]
@@ -55,7 +55,7 @@ def build_testdata_min(
 
 
 def model_mac(bias: int, weights: list, data: list, bitwidth: int, is_signed: bool) -> int:
-    arith = int_arithmetic(total_bits=bitwidth, signed=is_signed)
+    arith = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=is_signed))
     return arith.clamp(bias + int(np.sum(np.array(weights) * np.array(data))))
 
 
@@ -92,7 +92,7 @@ async def mac_calculation(
     await ClockCycles(dut.CLK_SYS, 4)
     dut.EN.value = 1
     await ClockCycles(dut.CLK_SYS, 4)
-    conv = int_converter(total_bits=bitwidth, signed=is_signed)
+    conv = FxpConverter(FxpParams(total_bits=bitwidth, frac_bits=0, signed=is_signed))
 
     for data0, gain0, bias0 in zip(data_in, weights_in, bias_in):
         t0 = get_sim_time("ns")
