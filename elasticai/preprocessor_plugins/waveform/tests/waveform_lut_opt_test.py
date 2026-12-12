@@ -257,6 +257,7 @@ def test_template_external(
         random.randint(a=conv.minimum_as_integer, b=conv.maximum_as_integer) for _ in range(num_params)
     ]
     waveform[-1] = 0
+    waveform[-2] = 0  # zero inside the wave: negating it must give zero again
     check = reconstruct_signal(
         waveform=waveform, bitwidth=bitwidth, is_signed=is_signed, num_trials=num_trials
     )
