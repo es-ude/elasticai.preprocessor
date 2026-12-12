@@ -202,7 +202,9 @@ def test_build(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, num_params
 
 @pytest.mark.simulation
 @pytest.mark.parametrize("bitwidth, num_params, num_trials", [(6, 21, 3)])
-def test_build2(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, num_params: int, num_trials: int):
+def test_codesign(
+    cocotb_test_fixture: CocotbTestFixture, bitwidth: int, num_params: int, num_trials: int
+):
     backup = cocotb_test_fixture.get_artifact_dir()
     with temporary_directory(backup) as tmpdir:
         build_dir = tmpdir / "verilog"

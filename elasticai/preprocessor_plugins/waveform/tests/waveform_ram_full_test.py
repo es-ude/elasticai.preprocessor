@@ -230,7 +230,9 @@ def test_build(
 @pytest.mark.simulation
 @pytest.mark.parametrize("bitwidth, num_params", [(6, 21)])
 @pytest.mark.parametrize("is_signed", [False])
-def test_build2(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, num_params: int, is_signed: bool):
+def test_codesign(
+    cocotb_test_fixture: CocotbTestFixture, bitwidth: int, num_params: int, is_signed: bool
+):
     backup = cocotb_test_fixture.get_artifact_dir()
     with temporary_directory(backup) as tmpdir:
         build_dir = tmpdir / "verilog"
