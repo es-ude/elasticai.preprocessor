@@ -110,46 +110,77 @@ Requirements and behaviour:
 
 # Rescaler
 
-Preprocessing module that **redefines the sample values of a digital data stream** to a desired output bit width and number format. It expects integer data (e.g. the output of an ADC) and maps it either by clamping to a fixed-point range or by scaling to an integer range (symmetric or asymmetric). The sampling rate is not changed.
+Preprocessing module that **redefines the sample values of a digital data stream** to a desired output bit width and number format. It expects integer data (e.g. the output of an ADC or a filter) and maps it with one **affine mapping** onto the value range of the following model (fixed-point, or integer symmetric / asymmetric). The sampling rate is not changed.
 
-Typical use case: the ADC delivers e.g. 12-bit codes, but the following model or hardware block works with 8 bits.
+Typical use case: the sensor delivers e.g. 24-bit signed codes, but the model works with 8 bits (e.g. `uint8` with zero point 128).
 
 ## How it works
 
-`Rescaler.forward()` requires **integer input data**. Float arrays raise an `AttributeError`. Depending on `method`, one of the following steps is applied:
+`Rescaler.forward()` requires **integer input data**. Float arrays raise an `AttributeError`. All methods apply the same mapping
 
-| `method`                | Behaviour                                                                                                         | Scaling parameters |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------ |
-| `RescalerTargets.FxP`   | Clamps the integer codes to the representable range of the output format. Values inside the range stay unchanged. | not used           |
-| `RescalerTargets.IntSym`| Symmetric scaling around zero: `x_q = round(x / scale)`                                                           | `zero_point = 0`   |
-| `RescalerTargets.IntAsym`| Asymmetric scaling to the full integer range: `x_q = round(x / scale) + zero_point`                              | `scale`, `zero_point` |
+```
+q = clip(round(x / scale) + zero_point, qmin, qmax)
+```
 
-Details of the scaling methods (`qmin`/`qmax` = integer limits of the output format):
+and differ only in how `scale` and `zero_point` are calibrated (`qmin`/`qmax` = integer limits of the output format):
 
-- **`IntSym`**
-  - `scale = max(|x|) / qmax`
-  - Output range: `[-qmax, qmax]` for signed output, `[0, qmax]` for unsigned output
-- **`IntAsym`**
-  - `scale = (x_max - x_min) / (qmax - qmin)`
-  - `zero_point = round(qmin - x_min / scale)`
-  - Output range: `[qmin, qmax]`
+| `method`                  | Calibration                                                                  | Output                                       |
+| ------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------- |
+| `RescalerTargets.FxP`     | `x_min -> qmin`, `x_max -> qmax` (centered), uses the full range of the Q-format | float `q * 2**-frac_bits`                    |
+| `RescalerTargets.IntAsym` | same as `FxP`                                                                | integer code `q`                             |
+| `RescalerTargets.IntSym`  | `scale = max(abs(x_min), abs(x_max)) / qmax`, `zero_point = 0` (signed) or mid-range (unsigned) | integer code `q`, `[-qmax, qmax]` if signed |
 
-The output is always an integer array. Its dtype is chosen from `total_bits` and `is_signed` (`int8/16/32/64` or `uint8/16/32/64`).
+The integer output dtype is chosen from `total_bits` and `is_signed` (`int8/16/32/64` or `uint8/16/32/64`). The hardware outputs always the integer code `q`, for `FxP` the binary point is given by `frac_bits`.
 
-### Parameter update
+## Calibration (Python) and fixed mapping (hardware)
 
-By default (`update_params=True`) `scale` and `zero_point` are **recalculated from the data of every call** of `forward()`. To use fixed parameters (e.g. determined on a training data set, or to get the same mapping for all recordings), set them with `apply_params(scaling, bias)`. This disables the automatic update.
+The data-adaptive part exists only in Python. The hardware applies the **fixed** affine mapping only. As in PyTorch, the module is switched between both modes by `train()` and `eval()` (`PreprocessingModule`, also available for `PreprocessingSequential`):
+
+```python
+dut = Rescaler(settings=settings)   # train mode (default): `forward` calibrates
+dut(x_train)                        # min/max over the calibration data (can be called for several batches / channels)
+dut.eval()                          # parameters are fixed now, `forward` does not adapt to the data anymore
+y = dut(x)                          # fixed mapping in Python
+dut.create_design(...)              # exports exactly these parameters
+```
+
+- In **train mode** (default, `training=True`) every call of `forward` extends the accumulated value range (min of the minima, max of the maxima) and calibrates before the mapping. Use the training data set, not a single window. Data of a call is mapped with the range accumulated so far, so only the output after `eval()` is consistent for all data.
+- In **eval mode** (`dut.eval()` or `dut.train(False)`) the parameters are fixed. Back to calibration with `dut.train()`; `dut.reset_calibration()` drops the accumulated range.
+- `apply_params(scaling, bias)` sets the parameters directly (e.g. from an earlier calibration) and switches to eval mode.
+- `Rescaler(settings, update_params=False)` starts in eval mode (fixed parameters are required before the first `forward`, otherwise a `RuntimeError` is raised, as for `create_design`).
+- `scale_safe` (> 1.0) leaves headroom for data that was not part of the calibration.
+- Apply the same fixed parameters to the data of the model training, so the model sees the same value distribution as the hardware.
+- `PreprocessingSequential.train()` / `.eval()` switch all modules, modules without data-dependent parameters ignore the mode.
+
+## Power-of-two scale
+
+With `scale_pow2=True` the scale is rounded up to a power of two (`scale = 2**shift`), so the hardware only needs a bit shift (no multiplier, no division):
+
+```
+shift > 0:  q = ((x + 2**(shift-1)) >> shift) + zero_point     (rounding half-up)
+shift <= 0: q = (x << -shift) + zero_point
+```
+
+Python (`forward`), the C code and the Verilog module give **identical codes**. It costs up to 50 % of the output range (the scale is only rounded up, so calibration data never clips). `Rescaler.shift` returns the exponent.
+
+Without `scale_pow2` the scale is a float. Python and the C code (float division, rounding half-to-even) then differ at most by one code at ties, the Verilog module uses the integer approximation `mult / 2**mult_shift` of `1/scale` (`scale_mult_bits`, default 16 bit).
+
+`get_hw_params()` returns the integer parameters (`zero_point`, `mult`, `mult_shift`, `shift`, `qmin`, `qmax`), `forward_hw(x)` is a bit-accurate model of the hardware (integer arithmetic, returns the integer codes).
 
 ## Settings
 
 Configuration is done with `RescalerSettings`:
 
-| Attribute    | Type             | Description                                                            |
-| ------------ | ---------------- | ---------------------------------------------------------------------- |
-| `method`     | `RescalerTargets`| Rescaling method (`FxP`, `IntSym`, `IntAsym`)                          |
-| `total_bits` | `int`            | Total bit width of the output data                                     |
-| `frac_bits`  | `int`            | Number of fractional bits of the output format                         |
-| `is_signed`  | `bool`           | Signed (`True`) or unsigned (`False`) output                           |
+| Attribute          | Type              | Description                                                                              |
+| ------------------ | ----------------- | ---------------------------------------------------------------------------------------- |
+| `method`           | `RescalerTargets` | Rescaling method (`FxP`, `IntSym`, `IntAsym`)                                            |
+| `scale_safe`       | `float`           | Safety margin on the value range (>= 1.0)                                                |
+| `total_bits`       | `int`             | Total bit width of the output data                                                       |
+| `frac_bits`        | `int`             | Number of fractional bits of the output format (only `FxP`)                              |
+| `is_signed`        | `bool`            | Signed (`True`) or unsigned (`False`) **output**                                         |
+| `scale_pow2`       | `bool`            | Scale is a power of two (bit shift in hardware)                                          |
+| `is_signed_in`     | `bool \| None`    | Signed **input** of the hardware design, `None`: taken from `create_design(is_signed=)`  |
+| `scale_mult_bits`  | `int`             | Multiplier width if the scale is not a power of two                                      |
 
 A default configuration (`FxP`, unsigned, 8 bits, 2 fractional bits) is available as `RescalerSettingsDefault`.
 
@@ -158,51 +189,53 @@ A default configuration (`FxP`, unsigned, 8 bits, 2 fractional bits) is availabl
 ```python
 import numpy as np
 
-from elasticai.preprocessor.rescaler import (
-    Rescaler,
-    RescalerSettings,
-    RescalerTargets,
-)
+from elasticai.preprocessor import DataTransient
+from elasticai.preprocessor.adc import Rescaler, RescalerSettings, RescalerTargets
 
 settings = RescalerSettings(
     method=RescalerTargets.IntSym,
+    scale_safe=1.0,
     total_bits=8,
     frac_bits=0,
-    is_signed=True,
+    is_signed=False,        # output: uint8, zero point 128
+    scale_pow2=True,        # hardware: bit shift only
 )
 
 dut = Rescaler(settings=settings)
-x = np.array([-2048, -1024, 0, 1024, 2047], dtype=np.int16)   # e.g. 12-bit ADC codes
-y = dut(x=x, fs=1.0).data                                     # int8 values in [-127, 127]
+dut(DataTransient(data=np.array([-20000, 0, 18000], dtype=np.int32), sampling_rate=fs))   # calibration (train mode), e.g. 16-bit signed sensor codes
+dut.eval()                                                                  # fixed parameters
+y = dut(x=DataTransient(data=x, sampling_rate=fs)).data                 # uint8 values in [1, 255]
+print(dut.get_hw_params())                                             # shift, zero_point, ...
 ```
+
 An example for applying input data (top) and returning the rescaling data (bottom):
 <p>
 <img src="elasticai/preprocessor/adc/docu/example_rescaler.svg" width="600">
 </p>
 
-Using fixed parameters instead of a data-dependent calculation:
-```python
-dut = Rescaler(settings=settings)
-dut.apply_params(scaling=16.0, bias=0.0)
-y = dut(x=x, fs=1.0)
-```
-
 Notes:
 
 - Called with a `DataTransient` (`__call__`), the module returns a new `DataTransient` with rescaled data and the **unchanged sampling rate**.
-- The module can be placed behind an ADC module (`ConversionResampler` with `is_int_output=True`) to adapt the bit width of the data stream.
+- The module can be placed behind an ADC module (`ConversionResampler` with `is_int_output=True`) or a filter to adapt the bit width of the data stream.
 
 ### Hardware design generation
 
-`create_design(id, target, path2save, total_bitwidth, frac_bitwidth, is_signed)` exports the rescaler as hardware block:
+`create_design(id, target, path2save, total_bitwidth, frac_bitwidth, is_signed)` exports the calibrated mapping as hardware block:
 
-| `target`                                                    | Output                                                             |
-| ----------------------------------------------------------- | ------------------------------------------------------------------ |
-| `BuildPlatformTargets.Workstation`, `BuildPlatformTargets.MCU` | C code (`c_compile.build_rescaler`) including `scaling_factor` and `zero_point` |
-| FPGA                                                        | not implemented yet (`NotImplementedError`)                        |
+| `target`                                                       | Output                                                                                              |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `BuildPlatformTargets.Workstation`, `BuildPlatformTargets.MCU` | C code (`c_compile.build_rescaler`): integer shift if `scale_pow2`, otherwise float32 division (FPU)  |
+| `BuildPlatformTargets.FPGA`                                    | Verilog `rescaler_pow2` (`SHIFT`) or `rescaler_mult` (`SCALE_MULT`, `SCALE_SHIFT`)                    |
 
 Requirements and behaviour:
 
-- `total_bitwidth` is the bit width of the **input data** of the block.
-- Call `forward()` before `create_design()`, so that `scale` and `zero_point` are set (either calculated from the data or via `apply_params`).
+- `total_bitwidth` and `is_signed` describe the **input data** of the block (`settings.is_signed_in` overrides `is_signed`). The output format comes from the settings. Signed input with unsigned output (e.g. sensor codes to `uint8`) is supported.
+- The module has to be calibrated (`forward` in train mode or `apply_params`; call `eval()` before to fix the parameters), otherwise a `RuntimeError` is raised.
 - `target` can be given as string or as `BuildPlatformTargets`.
+- Signed `IntSym` output uses the symmetric range `[-qmax, qmax]` in Python, C and Verilog (`SYMMETRIC_RANGE`).
+- The generated C code is written for a 32-bit MCU with a single-precision FPU (RP2350 ARM cores, Cortex-M33):
+  - `scale_pow2`: integer only, `q = clip((data * mult + add) >> shift)` with the rounding offset and the zero point folded into `add`. The accumulator is `int32_t` if the value range allows it, otherwise `int64_t`. A right shift of negative values has to be an arithmetic shift (as for all common compilers).
+  - other scales: `q = clip(rint(data / scale) + zero_point)` in `float` (no `double`, no 64 bit integer). `float` is exact for outputs up to 24 bit, wider outputs are rejected (`ValueError`, use `scale_pow2=True`).
+  - Without an FPU (e.g. the Hazard3 RISC-V cores of the RP2350) use a power-of-two scale.
+- The Verilog blocks need no input register for one sample and fold the rounding offset and the zero point into one constant. For several samples (`NUM_SAMPLES > 1`) they work serially with one calculation unit and one shared shift register for the input word and the results (slot width `max(BITWIDTH_IN, BITWIDTH_OUT)`), so `DATA_OUT` is only valid while `DATA_RDY` is high. `rescaler_mult` rounds half-up like `rescaler_pow2` and `Rescaler.forward_hw` (the float model `forward` rounds half-even, so both differ at exact ties by one code at most).
+- The Verilog blocks are tested in a codesign flow (`elasticai/preprocessor_plugins/adc/tests/rescaler_{pow2,mult}_verilog_test.py::test_codesign`): calibrated `Rescaler` -> `create_design` -> simulation (cocotb, Icarus) -> the output has to equal the bit-accurate model `Rescaler.forward_hw` (marker `simulation`).

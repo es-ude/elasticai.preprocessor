@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Generic
+from typing import Any, Generic, Self
 
 import numpy as np
 from typing_extensions import TypeVar
@@ -86,6 +86,25 @@ TOut = TypeVar("TOut")
 
 
 class PreprocessingModule(ABC, Generic[TIn, TOut]):
+    _training: bool = True
+
+    @property
+    def training(self) -> bool:
+        """True in train mode (calibration), False in eval mode (fixed parameters)"""
+        return self._training
+
+    def train(self, mode: bool = True) -> Self:
+        """Switching the module between calibration (train, default) and fixed parameters (eval) like in PyTorch.
+        :param mode:    Boolean with train (true) or eval (false) mode
+        :return:        The module itself
+        """
+        self._training = mode
+        return self
+
+    def eval(self) -> Self:
+        """Switching the module to fixed parameters (same as `train(False)`)"""
+        return self.train(False)
+
     @abstractmethod
     def __call__(self, x: TIn) -> TOut:
         """"""

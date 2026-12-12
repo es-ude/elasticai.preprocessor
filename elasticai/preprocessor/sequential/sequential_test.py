@@ -222,3 +222,27 @@ def test_sequential_stages_mixed_run_and_create(data_in: np.ndarray, fs: float) 
         assert (path2src / "amplifier_1.txt").exists()
         assert (path2src / "amplifier_2.txt").exists()
         assert (path2src / "adder_off_3.txt").exists()
+
+
+def test_sequential_train_eval_propagates_to_modules() -> None:
+    modules = [Amplifier(settings=SettingsAmplifier(gain=1.0)) for _ in range(3)]
+    pipeline = PreprocessingSequential(*modules)
+    assert pipeline.training is True
+    assert all(module.training for module in modules)
+
+    assert pipeline.eval() is pipeline
+    assert pipeline.training is False
+    assert not any(module.training for module in modules)
+
+    assert pipeline.train() is pipeline
+    assert pipeline.training is True
+    assert all(module.training for module in modules)
+
+    pipeline.train(False)
+    assert not any(module.training for module in modules)
+
+
+def test_sequential_empty_train_eval() -> None:
+    pipeline = PreprocessingSequential()
+    assert pipeline.eval() is pipeline
+    assert pipeline.training is False

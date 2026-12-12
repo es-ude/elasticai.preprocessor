@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from enum import Enum
 from logging import Logger, getLogger
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 import numpy as np
 
@@ -74,6 +74,21 @@ class PreprocessingSequential:
                 data0.append(out.data)
                 fs0.append(out.sampling_rate)
             return DataTransient(data=np.asarray(data0), sampling_rate=fs0[-1])
+
+    @property
+    def training(self) -> bool:
+        """True if at least one module is in train mode"""
+        return any(module.training for module in self.modules)
+
+    def train(self, mode: bool = True) -> Self:
+        """Switching all modules between calibration (train) and fixed parameters (eval), see `PreprocessingModule.train`"""
+        for module in self.modules:
+            module.train(mode)
+        return self
+
+    def eval(self) -> Self:
+        """Switching all modules to fixed parameters (same as `train(False)`)"""
+        return self.train(False)
 
     def __getitem__(self, idx):
         return self.modules[idx]

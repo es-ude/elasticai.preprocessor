@@ -17,6 +17,15 @@ in {
     pkgs.alejandra # nix formatter
   ];
   cachix.enable = false;
+
+  env.UV_PROJECT_ENVIRONMENT = lib.mkForce "${config.devenv.root}/.venv";
+  enterShell = ''
+    if [ -f "$DEVENV_ROOT/.venv/bin/activate" ]; then
+      source "$DEVENV_ROOT/.venv/bin/activate"
+    fi
+  '';
+
+
   languages = {
     c = {
       enable = false;
@@ -35,7 +44,7 @@ in {
   };
 
   scripts = let
-    uv_run = "${pkgs-unstable.uv}/bin/uv run --active";
+    uv_run = "${pkgs-unstable.uv}/bin/uv run";
     alej_run = "${pkgs.alejandra}/bin/alejandra";
     tombi_run = "${pkgs.tombi}/bin/tombi";
   in {

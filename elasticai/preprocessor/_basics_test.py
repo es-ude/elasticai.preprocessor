@@ -1,7 +1,27 @@
 import numpy as np
 import pytest
 
-from ._basics import DataWaveform, get_path_to_project
+from ._basics import DataTransient, DataWaveform, PreprocessingModule, get_path_to_project
+
+
+class _Dummy(PreprocessingModule[DataTransient, DataTransient]):
+    def __call__(self, x: DataTransient) -> DataTransient:
+        return x
+
+    def forward(self, x: np.ndarray) -> np.ndarray:
+        return x
+
+    def create_design(self, id: str, **settings) -> None:
+        pass
+
+
+def test_module_train_eval_mode() -> None:
+    dut = _Dummy()
+    assert dut._training is True
+    assert dut.eval() is dut and dut._training is False
+    assert dut.train() is dut and dut._training is True
+    assert dut.train(False)._training is False
+    assert _Dummy()._training is True
 
 
 def test_path_to_project() -> None:
