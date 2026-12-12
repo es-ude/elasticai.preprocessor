@@ -2,7 +2,7 @@ import cocotb
 import pytest
 from cocotb.triggers import Timer
 
-import elasticai.preprocessor_plugins.adders as adders
+import elasticai.preprocessor_plugins.multipliers as multipliers
 from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
 from elasticai.preprocessor.translation import load_and_build_form_plugin
@@ -36,7 +36,7 @@ def test_mult_dadda_signed(cocotb_test_fixture: CocotbTestFixture, bitwidth: int
     cocotb_test_fixture.set_top_module_name("MULT_SIGNED")
     cocotb_test_fixture.clear_srcs()
     cocotb_test_fixture.add_srcs_from_package("multipliers", f"verilog/mult_dadda_s{bitwidth}.v")
-    cocotb_test_fixture.add_srcs_from_package(adders, "verilog/adder_*.v")
+    cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/adder_*.v")
     cocotb_test_fixture.run(params={}, defines={})
 
 
@@ -50,7 +50,7 @@ def test_mult_dadda_build(cocotb_test_fixture: CocotbTestFixture, bitwidth: int,
         type="mult_lut_signed",
         id=f"{bitwidth}",
         params={"BITWIDTH": bitwidth},
-        packages=["multipliers", "adders"],
+        packages=["multipliers"],
         path2save=build_dir,
     )
 

@@ -2,7 +2,7 @@ import cocotb
 import pytest
 from cocotb.triggers import Timer
 
-import elasticai.preprocessor_plugins.adders as adders
+import elasticai.preprocessor_plugins.multipliers as multipliers
 from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
 from elasticai.preprocessor.translation import load_and_build_form_plugin
@@ -34,7 +34,7 @@ async def mult_truthtable(dut, bitwidth: int, is_signed: bool):
 @pytest.mark.parametrize("is_signed", [True])
 def test_mult_dsp_signed(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, is_signed: bool):
     cocotb_test_fixture.set_top_module_name("MULT_SIGNED")
-    cocotb_test_fixture.add_srcs_from_package(adders, "verilog/adder_*.v")
+    cocotb_test_fixture.add_srcs_from_package(multipliers, "verilog/adder_*.v")
     cocotb_test_fixture.run(params={"BITWIDTH": bitwidth}, defines={})
 
 
@@ -48,7 +48,7 @@ def test_mult_dsp_build(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, i
         type="mult_dsp_signed",
         id=f"{bitwidth}",
         params={"BITWIDTH": bitwidth},
-        packages=["multipliers", "adders"],
+        packages=["multipliers"],
         path2save=build_dir,
     )
 

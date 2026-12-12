@@ -52,6 +52,6 @@ def load_and_plugin(
                 "mult_lut_signed",
                 "",
                 params={"BITWIDTH": params["BITWIDTH"]},
-                packages=["multipliers", "adders"],
+                packages=["multipliers"],
                 path2save=path2save,
             )
