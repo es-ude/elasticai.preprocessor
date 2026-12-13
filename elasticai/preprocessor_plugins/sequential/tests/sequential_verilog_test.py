@@ -1,10 +1,12 @@
 import cocotb
 import pytest
-from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, RisingEdge
-from cocotb.utils import get_sim_time
 
-from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
+from elasticai.preprocessor.testing import (
+    CocotbTestFixture,
+    calc_sample,
+    eai_testbench,
+    start_sample_module,
+)
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 
 
@@ -16,38 +18,10 @@ async def sequential_verilog_tb(
     size_input: int,
     size_output: int,
 ):
-    period_clk = 2
+    await start_sample_module(dut)
 
-    dut.CLK_SYS.value = 0
-    dut.RSTN.value = 0
-    dut.EN.value = 0
-    dut.DO_CALC.value = 0
-    dut.DATA_IN.value = 0
-
-    # Start clock and make reset
-    cocotb.start_soon(Clock(dut.CLK_SYS, period_clk, unit="ns").start())
-    await ClockCycles(dut.CLK_SYS, 4)
-    for idx in range(8):
-        dut.RSTN.value = idx % 2
-        await ClockCycles(dut.CLK_SYS, 2)
-    dut.RSTN.value = 1
-
-    await ClockCycles(dut.CLK_SYS, 2)
-    assert dut.DATA_VALID.value == 1
-    dut.EN.value = 1
-
-    await ClockCycles(dut.CLK_SYS, 4)
-    for idx in range(8):
-        dut.DO_CALC.value = 1
-        await ClockCycles(dut.CLK_SYS, 1)
-        dut.DO_CALC.value = 0
-
-        dt0 = get_sim_time(unit="ns")
-        await RisingEdge(dut.DATA_VALID)
-        dt1 = get_sim_time(unit="ns")
-        num_clocks = int((dt1 - dt0) / period_clk)
-        assert num_clocks == 1  # dut.SIZE_OUTPUT.value.to_unsigned() - 1
-        await ClockCycles(dut.CLK_SYS, 4)
+    for _ in range(8):
+        await calc_sample(dut, 0, latency=1)
 
 
 @pytest.mark.simulation

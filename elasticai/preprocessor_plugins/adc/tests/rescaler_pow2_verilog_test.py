@@ -3,11 +3,15 @@ from typing import Any
 import cocotb
 import numpy as np
 import pytest
-from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, RisingEdge
 
 from elasticai.preprocessor.arithmetic import FxpConverter, FxpParams
-from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
+from elasticai.preprocessor.testing import (
+    CocotbTestFixture,
+    apply_sample,
+    calc_sample,
+    eai_testbench,
+    start_sample_module,
+)
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 from elasticai.preprocessor_plugins.adc.tests.rescaler_codesign_utils import (
     build_codesign_data,
@@ -24,53 +28,25 @@ async def emulator(
     expected: list[int],
     **_: Any,
 ):
-    period_clk = 5
+    await start_sample_module(dut)
+    num_samples = int(dut.NUM_SAMPLES.value)
+    latency = 1 if num_samples == 1 else num_samples + 1
 
-    dut.CLK_SYS.value = 0
-    dut.RSTN.value = 0
+    # no result while the module is disabled
     dut.EN.value = 0
-    dut.IN_VALID.value = 0
-    dut.DATA_IN.value = 0
-
-    # Step #1: Start clock and make reset
-    cocotb.start_soon(Clock(dut.CLK_SYS, period_clk, unit="ns").start())
-    await ClockCycles(dut.CLK_SYS, 4)
-    for idx in range(4):
-        await ClockCycles(dut.CLK_SYS, 4)
-        dut.RSTN.value = idx % 2
-    await ClockCycles(dut.CLK_SYS, 4)
-
-    # Step #2: Make inference with disabled module
-    dut.EN.value = 0
-    dut.IN_VALID.value = 1
-    await ClockCycles(dut.CLK_SYS, 1)
-    assert dut.DATA_IN.value == 0
-    dut.IN_VALID.value = 0
-    await ClockCycles(dut.CLK_SYS, 8)
-
-    # Step #3: Make inference with enabled module
+    assert await apply_sample(dut, 0, latency + 3) is None, "DATA_VALID while EN is low"
     dut.EN.value = 1
+
     data_out = list()
     for data in data_tb:
-        await ClockCycles(dut.CLK_SYS, 8)
-        dut.DATA_IN.value = data
-        dut.IN_VALID.value = 1
-        await ClockCycles(dut.CLK_SYS, 1)
-        dut.IN_VALID.value = 0
-        await RisingEdge(dut.DATA_RDY)
-        await ClockCycles(dut.CLK_SYS, 1)
-        data_out.append(dut.DATA_OUT.value.to_unsigned())
-
-    await ClockCycles(dut.CLK_SYS, 20)
+        data_out.append((await calc_sample(dut, data, latency)).to_unsigned())
 
     if len(expected) > 0:
-        passed = data_out == expected
-        if not passed:
-            wrong = [idx for idx, (val, ref) in enumerate(zip(data_out, expected)) if val != ref]
-            print(f"Wrong words: {wrong[:10]} of {len(expected)}")
-            for idx in wrong[:5]:
-                print(f"  in={data_tb[idx]:#x}, out={data_out[idx]:#x}, expected={expected[idx]:#x}")
-        assert passed
+        wrong = [idx for idx, (val, ref) in enumerate(zip(data_out, expected)) if val != ref]
+        details = [(hex(data_tb[idx]), hex(data_out[idx]), hex(expected[idx])) for idx in wrong[:5]]
+        assert data_out == expected, (
+            f"{len(wrong)} of {len(expected)} words wrong, (in, out, expected): {details}"
+        )
 
 
 def build_data(

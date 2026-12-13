@@ -3,10 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     21.09.2026, 09:40:41
+// Last Change:     13.12.2026, 15:40:00
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Template of a linear / fully connected layer (only inference)
 // Target Devices:  FPGA
-// Tool Versions:   1v0
+// Tool Versions:   1v1
 // Processing:
 // Dependencies:    MAC operator, multipliers
 //
@@ -41,11 +42,11 @@ module PREPROCESSOR#(
     reg do_calc_dly;
     always@(posedge CLK_SYS) begin
         if(~RSTN) begin
-            DATA_VALID <= 1'd1;
+            DATA_VALID <= 1'd0;
             do_calc_dly <= 1'd0;
         end else begin
             do_calc_dly <= DO_CALC;
-            DATA_VALID <= (DATA_VALID) ? !(DO_CALC && !do_calc_dly) : last_module_ready;
+            DATA_VALID <= EN && DO_CALC && !do_calc_dly && last_module_ready;
         end
     end
 

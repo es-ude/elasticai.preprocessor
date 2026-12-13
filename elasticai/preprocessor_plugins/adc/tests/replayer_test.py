@@ -1,9 +1,12 @@
 import cocotb
 import pytest
-from cocotb.clock import Clock
-from cocotb.triggers import FallingEdge, RisingEdge
 
-from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
+from elasticai.preprocessor.testing import (
+    CocotbTestFixture,
+    calc_sample,
+    eai_testbench,
+    start_sample_module,
+)
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 from elasticai.preprocessor_plugins.adc.utils import load_and_plugin
 from elasticai.preprocessor_plugins.bram.utils import translate_path_to_int, write_mem_file
@@ -20,50 +23,21 @@ async def emulator(
     check: list[int],
     trgg: list[int],
 ):
-    period_clk = 5
-    buffer_data = list()
-    buffer_trgg = list()
     trgg_avai = "bram_trgg" in dir(dut)
+    await start_sample_module(dut, inputs=())
 
-    dut.CLK_ADC.value = 0
-    dut.RSTN.value = 0
-    dut.EN.value = 0
-
-    # Start clock and make reset
-    cocotb.start_soon(Clock(dut.CLK_ADC, period_clk, unit="ns").start())
-    await RisingEdge(dut.CLK_ADC)
-    for idx in range(4):
-        await RisingEdge(dut.CLK_ADC)
-        dut.RSTN.value = idx % 2
-    await RisingEdge(dut.CLK_ADC)
-
-    dut.RSTN.value = 1
-    for _ in range(2):
-        await RisingEdge(dut.CLK_ADC)
-
+    assert dut.NUM_VALUES.value.to_unsigned() == num_samples
     assert dut.DATA_OUT.value == 0
     assert dut.DATA_END.value == 0
 
-    dut.EN.value = 1
-    assert dut.NUM_VALUES.value.to_unsigned() == num_samples
-    for idx, val in enumerate(check):
-        await FallingEdge(dut.CLK_ADC)
-        buffer_data.append(dut.DATA_OUT.value.to_unsigned())
+    for idx, expected in enumerate(check):
+        out = await calc_sample(dut, None, latency=1)
+        assert out.to_unsigned() == expected, f"value {idx}"
+        assert int(dut.DATA_END.value) == (idx % num_samples == num_samples - 1), (
+            f"DATA_END of value {idx}"
+        )
         if trgg_avai:
-            buffer_trgg.append(dut.DATA_TRGG.value)
-        assert dut.cnt_pos.value.to_unsigned() == idx % num_samples
-
-    for _ in range(8):
-        await RisingEdge(dut.CLK_ADC)
-        dut.EN.value = 0
-
-    if not buffer_data == check:
-        print("IND:", len(buffer_data), buffer_data)
-        print("REF:", len(check), check)
-    assert buffer_data == check
-
-    if trgg_avai:
-        assert buffer_trgg == trgg
+            assert int(dut.DATA_TRGG.value) == trgg[idx], f"DATA_TRGG of value {idx}"
 
 
 @pytest.mark.simulation
