@@ -71,7 +71,7 @@ class TestDigitalFilters(TestCase):
         sets.n_order = 1
         sets.b_type = FilterBTypes("lowpass")
         sets.f_filt = [50.0]
-        result0 = Filtering(sets).forward(signal)
+        result0 = Filtering(sets).forward_float(signal)
         result1 = Filtering(sets)(DataTransient(data=signal, sampling_rate=test_settings.sampling_rate))
 
         assert result0.tolist() == result1.data.tolist()
@@ -105,7 +105,7 @@ class TestDigitalFilters(TestCase):
         sets.n_order = 2
         sets.b_type = FilterBTypes("lowpass")
         sets.f_filt = [50.0]
-        result = Filtering(sets).forward(signal)
+        result = Filtering(sets).forward_float(signal)
 
         freq0, peak0, pos = extract_peaks(signal, sets.sampling_rate)
         freq1, peak1 = do_fft(result, sets.sampling_rate)
@@ -120,7 +120,7 @@ class TestDigitalFilters(TestCase):
         sets.n_order = 1
         sets.b_type = FilterBTypes("highpass")
         sets.f_filt = [50.0]
-        result = Filtering(sets).forward(signal)
+        result = Filtering(sets).forward_float(signal)
 
         freq0, peak0, pos = extract_peaks(signal, sets.sampling_rate)
         freq1, peak1 = do_fft(result, sets.sampling_rate)
@@ -135,7 +135,7 @@ class TestDigitalFilters(TestCase):
         sets.n_order = 1
         sets.b_type = FilterBTypes("bandpass")
         sets.f_filt = [50.0, 100.0]
-        result = Filtering(sets).forward(signal)
+        result = Filtering(sets).forward_float(signal)
 
         freq0, peak0, pos = extract_peaks(signal, sets.sampling_rate)
         freq1, peak1 = do_fft(result, sets.sampling_rate)
@@ -150,7 +150,7 @@ class TestDigitalFilters(TestCase):
         sets.n_order = 1
         sets.b_type = FilterBTypes("bandstop")
         sets.f_filt = [50.0, 100.0]
-        result = Filtering(sets).forward(signal)
+        result = Filtering(sets).forward_float(signal)
 
         freq0, peak0, pos = extract_peaks(signal, sets.sampling_rate)
         freq1, peak1 = do_fft(result, sets.sampling_rate)
@@ -165,7 +165,7 @@ class TestDigitalFilters(TestCase):
         sets.n_order = 1
         sets.b_type = FilterBTypes("notch")
         sets.f_filt = [50.0]
-        result = Filtering(sets).forward(signal)
+        result = Filtering(sets).forward_float(signal)
 
         freq0, peak0, pos = extract_peaks(signal, sets.sampling_rate)
         freq1, peak1 = do_fft(result, sets.sampling_rate)
@@ -180,7 +180,7 @@ class TestDigitalFilters(TestCase):
         sets.n_order = 1
         sets.b_type = FilterBTypes("allpass")
         sets.f_filt = [50.0]
-        result = Filtering(sets).forward(signal)
+        result = Filtering(sets).forward_float(signal)
 
         freq0, peak0, pos = extract_peaks(signal, sets.sampling_rate)
         freq1, peak1 = do_fft(result, sets.sampling_rate)
@@ -197,7 +197,7 @@ class TestDigitalFilters(TestCase):
         sets.f_filt = [50.0]
 
         with pytest.raises(AssertionError):
-            Filtering(sets).forward(signal)
+            Filtering(sets).forward_float(signal)
 
     def test_allpass_iir_second_order(self):
         signal = np.sum([np.sin(2 * np.pi * f0 * self.time) for f0 in self.freq], axis=0)
@@ -206,7 +206,7 @@ class TestDigitalFilters(TestCase):
         sets.n_order = 2
         sets.b_type = FilterBTypes("allpass")
         sets.f_filt = [50.0, 100.0]
-        result = Filtering(sets).forward(signal)
+        result = Filtering(sets).forward_float(signal)
 
         freq0, peak0, pos = extract_peaks(signal, sets.sampling_rate)
         freq1, peak1 = do_fft(result, sets.sampling_rate)
@@ -301,7 +301,7 @@ class TestDigitalFilters(TestCase):
         sets.n_order = 21
         sets.b_type = FilterBTypes("lowpass")
         sets.f_filt = [50.0]
-        result = Filtering(sets).forward(signal)
+        result = Filtering(sets).forward_float(signal)
 
         freq0, peak0, pos = extract_peaks(signal, sets.sampling_rate)
         freq1, peak1 = do_fft(result, sets.sampling_rate)
@@ -316,7 +316,7 @@ class TestDigitalFilters(TestCase):
         sets.n_order = 51
         sets.b_type = FilterBTypes("lowpass")
         sets.f_filt = [50.0]
-        result = Filtering(sets).forward(signal)
+        result = Filtering(sets).forward_float(signal)
 
         freq0, peak0, pos = extract_peaks(signal, sets.sampling_rate)
         freq1, peak1 = do_fft(result, sets.sampling_rate)
@@ -331,7 +331,7 @@ class TestDigitalFilters(TestCase):
         sets.n_order = 51
         sets.b_type = FilterBTypes.Highpass
         sets.f_filt = [20.0]
-        result = Filtering(sets).forward(signal)
+        result = Filtering(sets).forward_float(signal)
 
         freq0, peak0, pos = extract_peaks(signal, sets.sampling_rate)
         freq1, peak1 = do_fft(result, sets.sampling_rate)
@@ -347,7 +347,7 @@ class TestDigitalFilters(TestCase):
         sets.b_type = "bandpass"
         sets.f_type = "butter"
         sets.f_filt = [20.0, 100.0]
-        result = Filtering(sets).forward(signal)
+        result = Filtering(sets).forward_float(signal)
 
         freq0, peak0, pos = extract_peaks(signal, sets.sampling_rate)
         freq1, peak1 = do_fft(result, sets.sampling_rate)
@@ -370,7 +370,7 @@ class TestDigitalFilters(TestCase):
         signal = np.sin(2 * np.pi * self.freq[0] * self.time)
         dut = Filtering(sets)
 
-        out_norm = dut.forward(x=signal)
+        out_norm = dut.forward_float(x=signal)
         out_quant = dut.filt_quantized(
             xin=signal,
             total_bitwidth=bitwidth,
@@ -394,7 +394,7 @@ class TestDigitalFilters(TestCase):
         signal = np.sin(2 * np.pi * self.freq[0] * self.time)
         dut = Filtering(sets)
 
-        out_norm = dut.forward(x=signal)
+        out_norm = dut.forward_float(x=signal)
         out_quant = dut.filt_quantized(
             xin=signal,
             total_bitwidth=bitwidth,
@@ -418,7 +418,7 @@ class TestDigitalFilters(TestCase):
         signal = np.sin(2 * np.pi * self.freq[0] * self.time)
         dut = Filtering(sets)
 
-        out_norm = dut.forward(x=signal)
+        out_norm = dut.forward_float(x=signal)
         out_quant = dut.filt_quantized(
             xin=signal,
             total_bitwidth=bitwidth,
@@ -442,7 +442,7 @@ class TestDigitalFilters(TestCase):
         signal = np.sin(2 * np.pi * self.freq[0] * self.time)
         dut = Filtering(sets)
 
-        out_norm = dut.forward(x=signal)
+        out_norm = dut.forward_float(x=signal)
         out_quant = dut.filt_quantized(
             xin=signal,
             total_bitwidth=bitwidth,

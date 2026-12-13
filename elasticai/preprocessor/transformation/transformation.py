@@ -79,7 +79,7 @@ class Transformation(PreprocessingModule[DataTransient, DataSpectral]):
             case _:
                 raise AttributeError
 
-    def forward(self, x: np.ndarray) -> np.ndarray:
+    def forward_float(self, x: np.ndarray) -> np.ndarray:
         return self._forward_full(x=x).data
 
     def __call__(self, x: DataTransient) -> DataSpectral:

@@ -455,7 +455,7 @@ def test_adc_quantize_from_int_to_int(
     data_in = np.asarray(input)
     dut = ConversionResampler(sets)
     data_out0 = dut._redefine_from_int(data=data_in)
-    data_out1 = dut.forward(x=data_in)
+    data_out1 = dut.forward_float(x=data_in)
     data_out2 = dut(data=DataTransient(data=data_in, sampling_rate=sets.srate_orig)).data
     assert data_out0.dtype == np.int8 if is_signed else np.uint8
     assert data_out0.tolist() == expected
@@ -488,7 +488,7 @@ def test_adc_quantize_from_int_to_fxp(
     data_in = np.asarray(input)
     dut = ConversionResampler(sets)
     data_out0 = dut._redefine_from_int(data=data_in)
-    data_out1 = dut.forward(x=data_in)
+    data_out1 = dut.forward_float(x=data_in)
     data_out2 = dut(data=DataTransient(data=data_in, sampling_rate=sets.srate_orig)).data
     assert data_out0.dtype == np.float32
     assert data_out0.tolist() == expected
@@ -523,7 +523,7 @@ def test_adc_quantize_from_fxp_to_int(
     data_in = np.asarray(input)
     dut = ConversionResampler(sets)
     data_out0 = dut._redefine_from_fxp(data=data_in)
-    data_out1 = dut.forward(x=data_in)
+    data_out1 = dut.forward_float(x=data_in)
     data_out2 = dut(data=DataTransient(data=data_in, sampling_rate=sets.srate_orig)).data
     assert data_out0.dtype == np.int8 if is_signed else np.uint8
     assert data_out0.tolist() == expected
@@ -556,7 +556,7 @@ def test_adc_quantize_from_fxp_to_fxp(
     data_in = np.asarray(input)
     dut = ConversionResampler(sets)
     data_out0 = dut._redefine_from_fxp(data=data_in)
-    data_out1 = dut.forward(x=data_in)
+    data_out1 = dut.forward_float(x=data_in)
     data_out2 = dut(data=DataTransient(data=data_in, sampling_rate=sets.srate_orig)).data
     assert data_out0.dtype == np.float32
     assert data_out0.tolist() == expected
@@ -609,7 +609,7 @@ def test_adc_quantize_from_voltage_to_fxp(
     data_in = np.asarray(input)
     dut = ConversionResampler(sets)
     data_out0 = dut._redefine_from_voltage(data=data_in)
-    data_out1 = dut.forward(x=data_in)
+    data_out1 = dut.forward_float(x=data_in)
     data_out2 = dut(data=DataTransient(data=data_in, sampling_rate=sets.srate_orig)).data
     assert data_out0.dtype == np.float32
     assert data_out0.tolist() == expected
@@ -662,7 +662,7 @@ def test_adc_quantize_from_voltage_to_int(
     data_in = np.asarray(input)
     dut = ConversionResampler(sets)
     data_out0 = dut._redefine_from_voltage(data=data_in)
-    data_out1 = dut.forward(x=data_in)
+    data_out1 = dut.forward_float(x=data_in)
     data_out2 = dut(data=DataTransient(data=data_in, sampling_rate=sets.srate_orig)).data
     assert data_out0.dtype == np.int8 if is_signed else np.uint8
     assert data_out0.tolist() == expected
@@ -679,7 +679,7 @@ def test_create_replayer_verilog_only_data(adc_sets: ConversionResamplerSettings
         path2save.mkdir(parents=True, exist_ok=True)
 
         dut = ConversionResampler(sets)
-        dut.forward(x=data)
+        dut.forward_float(x=data)
         dut.create_design(target="fpga", path2save=path2save, id="0")
 
         files_check = ["replayer_0.v", "replayer_0_data.mem"]
@@ -701,7 +701,7 @@ def test_create_replayer_verilog_trgg_data(adc_sets: ConversionResamplerSettings
         path2save.mkdir(parents=True, exist_ok=True)
 
         dut = ConversionResampler(sets)
-        dut.forward(x=data)
+        dut.forward_float(x=data)
         dut.add_trigger_list(trgg)
         dut.create_design(target="fpga", path2save=path2save, id="0")
 
@@ -723,7 +723,7 @@ def test_create_replayer_c_only_data(adc_sets: ConversionResamplerSettings):
         path2save.mkdir(parents=True, exist_ok=True)
 
         dut = ConversionResampler(sets)
-        dut.forward(x=data)
+        dut.forward_float(x=data)
         dut.create_design(target="mcu", path2save=path2save, id="0")
 
         files_check = ["replayer_0.c", "replayer_0.h", "replayer_template.h"]
@@ -745,7 +745,7 @@ def test_create_replayer_c_trgg_data(adc_sets: ConversionResamplerSettings):
         path2save.mkdir(parents=True, exist_ok=True)
 
         dut = ConversionResampler(sets)
-        dut.forward(x=data)
+        dut.forward_float(x=data)
         dut.add_trigger_list(trgg)
         dut.create_design(target="mcu", path2save=path2save, id="1")
 

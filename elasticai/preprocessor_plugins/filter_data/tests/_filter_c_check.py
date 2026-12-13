@@ -42,7 +42,7 @@ def check_filter_c_equivalence(
         c_filter = loader.get(function_name)
         out = loader.ffi().new(f"{c_type} *")
 
-        expected = filtering.forward(data_in.astype(float)).astype(numpy_dtype).tolist()
+        expected = filtering.forward_float(data_in.astype(float)).astype(numpy_dtype).tolist()
         data_out = list()
         checked = list()
         for val_in, val_ref in zip(data_in.tolist(), expected):

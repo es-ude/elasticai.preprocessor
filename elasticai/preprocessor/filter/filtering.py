@@ -268,7 +268,7 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
             case _:
                 raise AttributeError("Wrong method selection")
 
-    def forward(self, x: np.ndarray) -> np.ndarray:
+    def forward_float(self, x: np.ndarray) -> np.ndarray:
         return scft.lfilter(b=self._coeff_b, a=self._coeff_a, x=x)
 
     def __call__(self, x: DataTransient) -> DataTransient:
@@ -276,7 +276,7 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
             self._settings.sampling_rate = x.sampling_rate
             self.__process_filter()
         return DataTransient(
-            data=self.forward(x.data),
+            data=self.forward_float(x.data),
             sampling_rate=x.sampling_rate,
         )
 
@@ -312,7 +312,7 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
         if self._uses_mac_core():
             return self._filt_mac_core(xin, total_bitwidth, fraction_width)
         x = self._quantize_fxp(xin)
-        x = self.forward(x)
+        x = self.forward_float(x)
         x = self._quantize_fxp(x)
         offset = (x < 0 if not self._settings.b_type == FilterBTypes.Allpass else 0) * 2**-fraction_width
         return x - offset

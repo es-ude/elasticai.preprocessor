@@ -100,10 +100,10 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
     With scale_pow2 the scale is a power of two (scale = 2**shift), the mapping becomes a bit shift.
 
     Workflow like in PyTorch (calibration in Python, fixed affine mapping in hardware):
-        dut = Rescaler(settings)    train mode: `forward` accumulates the value range of all calls (min of the
+        dut = Rescaler(settings)    train mode: `forward_float` accumulates the value range of all calls (min of the
                                     minima, max of the maxima) and determines scale / zero_point from it
         dut(x_calib)                calibration (can be repeated for several batches / channels)
-        dut.eval()                  eval mode: parameters are fixed, `forward` does not adapt to the data anymore
+        dut.eval()                  eval mode: parameters are fixed, `forward_float` does not adapt to the data anymore
         dut(x)                      applies the fixed mapping
         dut.create_design(...)      exports exactly this mapping
     `apply_params(scale, zero_point)` sets the parameters directly and switches to eval mode.
@@ -157,7 +157,7 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
 
     @property
     def calibrated(self) -> bool:
-        """True if scaling factor and zero point were determined (`forward` in train mode or `apply_params`)"""
+        """True if scaling factor and zero point were determined (`forward_float` in train mode or `apply_params`)"""
         return self._calibrated
 
     @property
@@ -317,7 +317,7 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
         qmin, qmax, dtype = self._get_int_range_and_dtype()
         return np.clip(self._scale_and_round(x), qmin, qmax).astype(dtype)
 
-    def forward(self, x: np.ndarray) -> np.ndarray:
+    def forward_float(self, x: np.ndarray) -> np.ndarray:
         if x.dtype.kind not in "iu":
             raise AttributeError("Input data must be an integer type (simulating an ADC output directly)")
         self._check_calibrated()
@@ -334,7 +334,7 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
 
     def __call__(self, x: DataTransient) -> DataTransient:
         return DataTransient(
-            data=self.forward(x.data),
+            data=self.forward_float(x.data),
             sampling_rate=x.sampling_rate,
         )
 

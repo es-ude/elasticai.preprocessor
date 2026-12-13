@@ -249,7 +249,7 @@ class ConversionResampler(PreprocessingModule[DataTransient, DataTransient]):
     def _redefine_from_int(self, data: np.ndarray) -> np.ndarray:
         return self._quantize_digital(data, is_int_input=True, is_int_output=self._settings.is_int_output)
 
-    def forward(self, x: np.ndarray) -> np.ndarray:
+    def forward_float(self, x: np.ndarray) -> np.ndarray:
         xin = self._do_resample(x)
         match self._settings.method:
             case ConversionResamplerTargets.FromFxp:
@@ -265,7 +265,7 @@ class ConversionResampler(PreprocessingModule[DataTransient, DataTransient]):
     def __call__(self, data: DataTransient) -> DataTransient:
         self._settings.srate_orig = data.sampling_rate
         srate_out = self._settings.srate_new or self._settings.srate_orig
-        return DataTransient(data=self.forward(x=data.data), sampling_rate=srate_out)
+        return DataTransient(data=self.forward_float(x=data.data), sampling_rate=srate_out)
 
     def add_trigger_list(self, trgg: list) -> None:
         """Add trigger list for the hardware design
@@ -283,7 +283,7 @@ class ConversionResampler(PreprocessingModule[DataTransient, DataTransient]):
         is_signed: bool = False,
     ):
         if self._data is None:  # pragma: no branch
-            raise ValueError("No data is available - Please apply data to the forward func")
+            raise ValueError("No data is available - Please apply data to the forward_float func")
         if self._settings.is_int_output:
             data = self._data
         else:

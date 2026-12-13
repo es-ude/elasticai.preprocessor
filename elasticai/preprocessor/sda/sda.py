@@ -196,12 +196,12 @@ class SpikeDetection(PreprocessingModule[DataTransient, DataWaveform]):
         )
 
     def _forward_full(self, x: np.ndarray) -> DataWaveform:
-        sda = self._event_pre.forward(x=x)
-        thr = self._threshold.forward(x=sda)
+        sda = self._event_pre.forward_float(x=x)
+        thr = self._threshold.forward_float(x=sda)
         xpos = self._events.get_events_position(xin=sda, threshold=thr)
         return self.__frame_extraction(xraw=x, xpos=xpos, xoffset=0)
 
-    def forward(self, x: np.ndarray) -> np.ndarray:
+    def forward_float(self, x: np.ndarray) -> np.ndarray:
         return self._forward_full(x=x).data
 
     def __call__(self, x: DataTransient) -> DataWaveform:

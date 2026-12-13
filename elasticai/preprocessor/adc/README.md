@@ -4,7 +4,7 @@ Preprocessing module that emulates an **Analog-Digital Converter (ADC)** on pre-
 
 ## How it works
 
-`ConversionResampler` processes data in two stages inside `forward()`:
+`ConversionResampler` processes data in two stages inside `forward_float()`:
 
 1. **Resampling** (`_do_resample`)
    - The ratio `srate_new / srate_orig` is converted into a fraction `p/q`.
@@ -81,7 +81,7 @@ An example for applying input data (top) and returning the conversion data (bott
 Notes:
 
 - When called with a `DataTransient` (`__call__`), `srate_orig` is overwritten by the sampling rate of the incoming data. The output carries `srate_new` as its sampling rate.
-- `forward(x)` can also be used directly on a `numpy` array (shape `(num_samples,)`).
+- `forward_float(x)` can also be used directly on a `numpy` array (shape `(num_samples,)`).
 
 ### Additional helpers
 
@@ -104,7 +104,7 @@ Both cut functions raise a `ValueError` if `srate_orig` or `srate_new` is `0.0`,
 
 Requirements and behaviour:
 
-- `forward()` must have been called before, otherwise a `ValueError` is raised.
+- `forward_float()` must have been called before, otherwise a `ValueError` is raised.
 - If the output was fixed-point (`is_int_output=False`), the data is automatically converted to integer codes for the export.
 - When using `PreprocessingSequential`, the call `dut.create_design(settings=CreateSequentialSettings(...))` forwards this to all modules.
 
@@ -116,7 +116,7 @@ Typical use case: the sensor delivers e.g. 24-bit signed codes, but the model wo
 
 ## How it works
 
-`Rescaler.forward()` requires **integer input data**. Float arrays raise an `AttributeError`. All methods apply the same mapping
+`Rescaler.forward_float()` requires **integer input data**. Float arrays raise an `AttributeError`. All methods apply the same mapping
 
 ```
 q = clip(round(x / scale) + zero_point, qmin, qmax)
@@ -137,17 +137,17 @@ The integer output dtype is chosen from `total_bits` and `is_signed` (`int8/16/3
 The data-adaptive part exists only in Python. The hardware applies the **fixed** affine mapping only. As in PyTorch, the module is switched between both modes by `train()` and `eval()` (`PreprocessingModule`, also available for `PreprocessingSequential`):
 
 ```python
-dut = Rescaler(settings=settings)   # train mode (default): `forward` calibrates
+dut = Rescaler(settings=settings)   # train mode (default): `forward_float` calibrates
 dut(x_train)                        # min/max over the calibration data (can be called for several batches / channels)
-dut.eval()                          # parameters are fixed now, `forward` does not adapt to the data anymore
+dut.eval()                          # parameters are fixed now, `forward_float` does not adapt to the data anymore
 y = dut(x)                          # fixed mapping in Python
 dut.create_design(...)              # exports exactly these parameters
 ```
 
-- In **train mode** (default, `training=True`) every call of `forward` extends the accumulated value range (min of the minima, max of the maxima) and calibrates before the mapping. Use the training data set, not a single window. Data of a call is mapped with the range accumulated so far, so only the output after `eval()` is consistent for all data.
+- In **train mode** (default, `training=True`) every call of `forward_float` extends the accumulated value range (min of the minima, max of the maxima) and calibrates before the mapping. Use the training data set, not a single window. Data of a call is mapped with the range accumulated so far, so only the output after `eval()` is consistent for all data.
 - In **eval mode** (`dut.eval()` or `dut.train(False)`) the parameters are fixed. Back to calibration with `dut.train()`; `dut.reset_calibration()` drops the accumulated range.
 - `apply_params(scaling, bias)` sets the parameters directly (e.g. from an earlier calibration) and switches to eval mode.
-- `Rescaler(settings, update_params=False)` starts in eval mode (fixed parameters are required before the first `forward`, otherwise a `RuntimeError` is raised, as for `create_design`).
+- `Rescaler(settings, update_params=False)` starts in eval mode (fixed parameters are required before the first `forward_float`, otherwise a `RuntimeError` is raised, as for `create_design`).
 - `scale_safe` (> 1.0) leaves headroom for data that was not part of the calibration.
 - Apply the same fixed parameters to the data of the model training, so the model sees the same value distribution as the hardware.
 - `PreprocessingSequential.train()` / `.eval()` switch all modules, modules without data-dependent parameters ignore the mode.
@@ -161,7 +161,7 @@ shift > 0:  q = ((x + 2**(shift-1)) >> shift) + zero_point     (rounding half-up
 shift <= 0: q = (x << -shift) + zero_point
 ```
 
-Python (`forward`), the C code and the Verilog module give **identical codes**. It costs up to 50 % of the output range (the scale is only rounded up, so calibration data never clips). `Rescaler.shift` returns the exponent.
+Python (`forward_float`), the C code and the Verilog module give **identical codes**. It costs up to 50 % of the output range (the scale is only rounded up, so calibration data never clips). `Rescaler.shift` returns the exponent.
 
 Without `scale_pow2` the scale is a float. Python and the C code (float division, rounding half-to-even) then differ at most by one code at ties, the Verilog module uses the integer approximation `mult / 2**mult_shift` of `1/scale` (`scale_mult_bits`, default 16 bit).
 
@@ -230,12 +230,12 @@ Notes:
 Requirements and behaviour:
 
 - `total_bitwidth` and `is_signed` describe the **input data** of the block (`settings.is_signed_in` overrides `is_signed`). The output format comes from the settings. Signed input with unsigned output (e.g. sensor codes to `uint8`) is supported.
-- The module has to be calibrated (`forward` in train mode or `apply_params`; call `eval()` before to fix the parameters), otherwise a `RuntimeError` is raised.
+- The module has to be calibrated (`forward_float` in train mode or `apply_params`; call `eval()` before to fix the parameters), otherwise a `RuntimeError` is raised.
 - `target` can be given as string or as `BuildPlatformTargets`.
 - Signed `IntSym` output uses the symmetric range `[-qmax, qmax]` in Python, C and Verilog (`SYMMETRIC_RANGE`).
 - The generated C code is written for a 32-bit MCU with a single-precision FPU (RP2350 ARM cores, Cortex-M33):
   - `scale_pow2`: integer only, `q = clip((data * mult + add) >> shift)` with the rounding offset and the zero point folded into `add`. The accumulator is `int32_t` if the value range allows it, otherwise `int64_t`. A right shift of negative values has to be an arithmetic shift (as for all common compilers).
   - other scales: `q = clip(rint(data / scale) + zero_point)` in `float` (no `double`, no 64 bit integer). `float` is exact for outputs up to 24 bit, wider outputs are rejected (`ValueError`, use `scale_pow2=True`).
   - Without an FPU (e.g. the Hazard3 RISC-V cores of the RP2350) use a power-of-two scale.
-- The Verilog blocks need no input register for one sample and fold the rounding offset and the zero point into one constant. For several samples (`NUM_SAMPLES > 1`) they work serially with one calculation unit and one shared shift register for the input word and the results (slot width `max(BITWIDTH_IN, BITWIDTH_OUT)`), so `DATA_OUT` is only valid while `DATA_RDY` is high. `rescaler_mult` rounds half-up like `rescaler_pow2` and `Rescaler.forward_hw` (the float model `forward` rounds half-even, so both differ at exact ties by one code at most).
+- The Verilog blocks need no input register for one sample and fold the rounding offset and the zero point into one constant. For several samples (`NUM_SAMPLES > 1`) they work serially with one calculation unit and one shared shift register for the input word and the results (slot width `max(BITWIDTH_IN, BITWIDTH_OUT)`), so `DATA_OUT` is only valid while `DATA_RDY` is high. `rescaler_mult` rounds half-up like `rescaler_pow2` and `Rescaler.forward_hw` (the float model `forward_float` rounds half-even, so both differ at exact ties by one code at most).
 - The Verilog blocks are tested in a codesign flow (`elasticai/preprocessor_plugins/adc/tests/rescaler_{pow2,mult}_verilog_test.py::test_codesign`): calibrated `Rescaler` -> `create_design` -> simulation (cocotb, Icarus) -> the output has to equal the bit-accurate model `Rescaler.forward_hw` (marker `simulation`).

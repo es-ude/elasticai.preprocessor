@@ -8,7 +8,7 @@ class _Dummy(PreprocessingModule[DataTransient, DataTransient]):
     def __call__(self, x: DataTransient) -> DataTransient:
         return x
 
-    def forward(self, x: np.ndarray) -> np.ndarray:
+    def forward_float(self, x: np.ndarray) -> np.ndarray:
         return x
 
     def create_design(self, id: str, **settings) -> None:

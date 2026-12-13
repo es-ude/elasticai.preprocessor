@@ -206,7 +206,7 @@ def test_sliding_build_equal(
         )
     )
     data_in = build_testdata(bitwidth=bitwidth, is_signed=False, samples=samples, repeats=8)
-    data_checked = dut.forward(np.asarray(data_in)).tolist()
+    data_checked = dut.forward_float(np.asarray(data_in)).tolist()
 
     backup = cocotb_test_fixture.get_artifact_dir()
     with temporary_directory(backup) as tmpdir:
@@ -249,7 +249,7 @@ def test_sequence_build_equal(
         )
     )
     data_in = build_testdata(bitwidth=bitwidth, is_signed=False, samples=samples, repeats=8)
-    data_checked = dut.forward(np.asarray(data_in)).tolist()
+    data_checked = dut.forward_float(np.asarray(data_in)).tolist()
 
     backup = cocotb_test_fixture.get_artifact_dir()
     with temporary_directory(backup) as tmpdir:

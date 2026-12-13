@@ -167,7 +167,7 @@ class TestSpikeDetection(TestCase):
         dut = SpikeDetection(self.set0)
         dut.apply_threshold(thr=-40e-6)
         rslt = dut(x=DataTransient(data=self.signal_eap[0], sampling_rate=self.set0.sampling_rate))
-        rsltf = dut.forward(x=self.signal_eap[0])
+        rsltf = dut.forward_float(x=self.signal_eap[0])
         assert rslt.data.tolist() == rsltf.tolist()
         rslt_pos = compare_timestamps(
             true_labels=self.signal_eap[1].tolist(),
@@ -185,7 +185,7 @@ class TestSpikeDetection(TestCase):
         dut = SpikeDetection(self.set0)
         dut.apply_threshold(thr=-40e-6)
         rslt = dut(x=DataTransient(data=self.signal_eap[0], sampling_rate=self.set0.sampling_rate))
-        rsltf = dut.forward(x=self.signal_eap[0])
+        rsltf = dut.forward_float(x=self.signal_eap[0])
         assert rslt.data.tolist() == rsltf.tolist()
         rslt_pos = compare_timestamps(
             true_labels=self.signal_eap[1].tolist(),
@@ -207,7 +207,7 @@ class TestSpikeDetection(TestCase):
 
         dut = SpikeDetection(self.set0)
         rslt = dut(x=DataTransient(data=self.signal_eap[0], sampling_rate=self.set0.sampling_rate))
-        rsltf = dut.forward(x=self.signal_eap[0])
+        rsltf = dut.forward_float(x=self.signal_eap[0])
         assert rslt.data.tolist() == rsltf.tolist()
         rslt_pos = compare_timestamps(
             true_labels=self.signal_eap[1].tolist(),
@@ -229,7 +229,7 @@ class TestSpikeDetection(TestCase):
 
         dut = SpikeDetection(self.set0)
         rslt = dut(x=DataTransient(data=self.signal_eap[0], sampling_rate=self.set0.sampling_rate))
-        rsltf = dut.forward(x=self.signal_eap[0])
+        rsltf = dut.forward_float(x=self.signal_eap[0])
         assert rslt.data.tolist() == rsltf.tolist()
         rslt_pos = compare_timestamps(
             true_labels=self.signal_eap[1].tolist(),
@@ -247,7 +247,7 @@ class TestSpikeDetection(TestCase):
 
         dut = SpikeDetection(self.set0)
         rslt = dut(x=DataTransient(data=self.signal_eap[0], sampling_rate=self.set0.sampling_rate))
-        rsltf = dut.forward(x=self.signal_eap[0])
+        rsltf = dut.forward_float(x=self.signal_eap[0])
         assert rslt.data.tolist() == rsltf.tolist()
         rslt_pos = compare_timestamps(
             true_labels=self.signal_eap[1].tolist(),
@@ -266,7 +266,7 @@ class TestSpikeDetection(TestCase):
 
         dut = SpikeDetection(self.set0)
         rslt = dut(x=DataTransient(data=self.signal_eap[0], sampling_rate=self.set0.sampling_rate))
-        rsltf = dut.forward(x=self.signal_eap[0])
+        rsltf = dut.forward_float(x=self.signal_eap[0])
         assert rslt.data.tolist() == rsltf.tolist()
         rslt_pos = compare_timestamps(
             true_labels=self.signal_eap[1].tolist(),
@@ -285,7 +285,7 @@ class TestSpikeDetection(TestCase):
 
         dut = SpikeDetection(self.set0)
         rslt = dut(x=DataTransient(data=self.signal_eap[0], sampling_rate=self.set0.sampling_rate))
-        rsltf = dut.forward(x=self.signal_eap[0])
+        rsltf = dut.forward_float(x=self.signal_eap[0])
         assert rslt.data.tolist() == rsltf.tolist()
         rslt_pos = compare_timestamps(
             true_labels=self.signal_eap[1].tolist(),
@@ -304,7 +304,7 @@ class TestSpikeDetection(TestCase):
 
         dut = SpikeDetection(self.set0)
         rslt = dut(x=DataTransient(data=self.signal_eap[0], sampling_rate=self.set0.sampling_rate))
-        rsltf = dut.forward(x=self.signal_eap[0])
+        rsltf = dut.forward_float(x=self.signal_eap[0])
         assert rslt.data.tolist() == rsltf.tolist()
         rslt_pos = compare_timestamps(
             true_labels=self.signal_eap[1].tolist(),
@@ -324,7 +324,7 @@ class TestSpikeDetection(TestCase):
         dut = SpikeDetection(self.set0)
         dut.apply_threshold(thr=60e-6)
         rslt = dut(x=DataTransient(data=self.signal_eap[0], sampling_rate=self.set0.sampling_rate))
-        rsltf = dut.forward(x=self.signal_eap[0])
+        rsltf = dut.forward_float(x=self.signal_eap[0])
         assert rslt.data.tolist() == rsltf.tolist()
         rslt_pos = compare_timestamps(
             true_labels=self.signal_eap[1].tolist(),

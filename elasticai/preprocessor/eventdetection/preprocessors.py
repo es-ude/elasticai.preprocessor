@@ -118,7 +118,7 @@ class EventPreprocessor:
         filt0 = lfilter(filter[0], filter[1], xin)
         return np.abs(filt0)
 
-    def forward(self, x: np.ndarray) -> np.ndarray:
+    def forward_float(self, x: np.ndarray) -> np.ndarray:
         """Returning the transient signal of the preprocessed comparator values
         :param x:       Raw signal of the input signal
         :return:        Transient signal of the preprocessed comparator values
@@ -136,7 +136,7 @@ class EventPreprocessor:
     def __call__(self, x: DataTransient) -> DataTransient:
         self._settings.sampling_rate = x.sampling_rate
         return DataTransient(
-            data=self.forward(x.data),
+            data=self.forward_float(x.data),
             sampling_rate=self._settings.sampling_rate,
         )
 

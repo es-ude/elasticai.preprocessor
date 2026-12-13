@@ -98,7 +98,7 @@ def test_windower_c_matches_python(
     num_samples = window_length + 3 * num_shift
     samples = np.arange(num_samples, dtype=np_dtype)
     n_skip = -(-settings.overlap_length // num_shift)
-    py_windows = WindowSequencer(settings).forward(samples)[n_skip:]
+    py_windows = WindowSequencer(settings).forward_float(samples)[n_skip:]
 
     ffi = loader.ffi()
     calc_windower = loader.get("calc_windower_sliding_0")

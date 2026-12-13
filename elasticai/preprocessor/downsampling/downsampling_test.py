@@ -44,7 +44,7 @@ class TestDownSampling(TestCase):
 
     def test_do_simple(self):
         self.sets.method = DownSamplingTargets.Simple
-        results = DownSampling(self.sets).forward(self.input)
+        results = DownSampling(self.sets).forward_float(self.input)
         self.assertEqual(results.size, self.sets.sampling_rate / self.sets.dsr)
 
     def test_do_simple_with_str(self):
@@ -57,7 +57,7 @@ class TestDownSampling(TestCase):
         self.sets.method = DownSamplingTargets.CIC
         self.sets.num_stages = 5
         check = int(1 + (self.input.size - 1) / self.sets.dsr)
-        results = DownSampling(self.sets).forward(self.input)
+        results = DownSampling(self.sets).forward_float(self.input)
         self.assertEqual(results.size, check)
 
     def test_cic_type(self):
@@ -70,7 +70,7 @@ class TestDownSampling(TestCase):
         self.sets.num_stages = 1
         self.sets.dsr = 2
         check = int((self.input.size - 1) / 2)
-        results = DownSampling(self.sets).forward(self.input)
+        results = DownSampling(self.sets).forward_float(self.input)
         self.assertEqual(results.size, check)
 
     def test_polyphase_one_type(self):
@@ -109,7 +109,7 @@ class TestDownSampling(TestCase):
         )
 
         np.testing.assert_array_equal(
-            dut.forward(data),
+            dut.forward_float(data),
             np.array(
                 [
                     [0, 3, 6, 9],
