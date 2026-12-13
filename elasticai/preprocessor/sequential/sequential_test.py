@@ -6,6 +6,11 @@ import pytest
 
 from elasticai.preprocessor import get_path_to_project
 from elasticai.preprocessor._basics import DataTransient, PreprocessingModule
+from elasticai.preprocessor.downsampling import (
+    DownSampling,
+    DownSamplingSettings,
+    DownSamplingTargets,
+)
 from elasticai.preprocessor.sequential import (
     BuildPlatformTargets,
     CreateSequentialSettings,
@@ -99,9 +104,6 @@ def test_sequential_create_design_empty():
         path2build = Path(tmpdir).absolute()
         sets = CreateSequentialSettings(
             target=BuildPlatformTargets.Workstation,
-            total_bitwidth=16,
-            frac_bitwidth=0,
-            do_signed=False,
             path2build=path2build,
         )
         with pytest.raises(AttributeError):
@@ -168,11 +170,9 @@ def test_sequential_stages_run_and_create(
     backup = get_path_to_project() / "build_test" / f"seq_stage_{num_stages}"
     with temporary_directory(backup) as tmpdir:
         path2build = Path(tmpdir).absolute()
+        pipeline[0]._store_format(16, False)
         sets1 = CreateSequentialSettings(
             target=BuildPlatformTargets.Workstation,
-            total_bitwidth=16,
-            frac_bitwidth=0,
-            do_signed=False,
             path2build=path2build,
         )
         pipeline.create_design(settings=sets1)
@@ -207,11 +207,9 @@ def test_sequential_stages_mixed_run_and_create(data_in: np.ndarray, fs: float) 
     backup = get_path_to_project() / "build_test" / "seq_mixed"
     with temporary_directory(backup) as tmpdir:
         path2build = Path(tmpdir).absolute()
+        pipeline[0]._store_format(16, False)
         sets1 = CreateSequentialSettings(
             target=BuildPlatformTargets.FPGA,
-            total_bitwidth=16,
-            frac_bitwidth=0,
-            do_signed=False,
             path2build=path2build,
         )
         pipeline.create_design(settings=sets1)
@@ -246,3 +244,86 @@ def test_sequential_empty_train_eval() -> None:
     pipeline = PreprocessingSequential()
     assert pipeline.eval() is pipeline
     assert pipeline.training is False
+
+
+class Recorder(Offset):
+    """Module which halves the bitwidth and remembers the format it was built with"""
+
+    def __init__(self) -> None:
+        super().__init__(SettingsAdderOffset(offset=0.0))
+        self.built: tuple[int, bool] | None = None
+
+    def _output_format(self, total_bits: int, is_signed: bool) -> tuple[int | None, bool]:
+        return total_bits // 2, True
+
+    def create_design(self, id: str, **settings):
+        self.built = settings["total_bitwidth"], settings["is_signed"]
+
+
+def test_sequential_create_design_passes_output_format() -> None:
+    modules = [Recorder(), Recorder()]
+    backup = get_path_to_project() / "build_test" / "seq_format"
+    modules[0]._store_format(16, False)
+    with temporary_directory(backup) as tmpdir:
+        PreprocessingSequential(*modules).create_design(
+            settings=CreateSequentialSettings(
+                target=BuildPlatformTargets.Workstation,
+                path2build=Path(tmpdir).absolute(),
+            )
+        )
+    assert [module.built for module in modules] == [(16, False), (8, True)]
+
+
+def test_sequential_call_with_total_bits() -> None:
+    pipeline = PreprocessingSequential(
+        DownSampling(
+            DownSamplingSettings(
+                method=DownSamplingTargets.Simple, sampling_rate=1e3, num_stages=1, dsr=2
+            )
+        )
+    )
+    out = pipeline(np.array([[1, 2, 3, 5], [-1, -2, 7, 7]]), 1e3, total_bits=8)
+    assert out.data.tolist() == [[1, 4], [-2, 7]]
+    assert (out.total_bits, out.sampling_rate) == (8, 500.0)
+
+
+class Converter(Recorder):
+    """Module which defines the input format like the ADC"""
+
+    def _input_format(self) -> tuple[int, bool] | None:
+        return 12, False
+
+
+def test_sequential_create_design_takes_input_format_of_first_module(tmp_path: Path) -> None:
+    modules = [Converter(), Recorder()]
+    PreprocessingSequential(*modules).create_design(
+        settings=CreateSequentialSettings(target=BuildPlatformTargets.FPGA, path2build=tmp_path)
+    )
+    assert [module.built for module in modules] == [(12, False), (6, True)]
+    frame = (tmp_path / "sequential_0.v").read_text()
+    assert "BITWIDTH_INPUT = 12" in frame and "BITWIDTH_OUTPUT = 3" in frame
+
+
+def test_sequential_create_design_needs_a_quantized_run(tmp_path: Path) -> None:
+    pipeline = PreprocessingSequential(Recorder())
+    with pytest.raises(ValueError, match="input format is unknown"):
+        pipeline.create_design(
+            settings=CreateSequentialSettings(target=BuildPlatformTargets.FPGA, path2build=tmp_path)
+        )
+
+
+@pytest.mark.parametrize(
+    "target, expected",
+    [(BuildPlatformTargets.FPGA, (13, True)), (BuildPlatformTargets.MCU, (8, False))],
+)
+def test_sequential_create_design_uses_format_of_last_run(
+    tmp_path: Path, target: BuildPlatformTargets, expected: tuple
+) -> None:
+    cic = DownSampling(
+        DownSamplingSettings(method=DownSamplingTargets.CIC, sampling_rate=1e3, num_stages=2, dsr=4)
+    )
+    recorder = Recorder()
+    pipeline = PreprocessingSequential(cic, recorder)
+    pipeline(np.arange(16), 1e3, total_bits=8, is_signed=False)
+    pipeline.create_design(settings=CreateSequentialSettings(target=target, path2build=tmp_path))
+    assert recorder.built == expected

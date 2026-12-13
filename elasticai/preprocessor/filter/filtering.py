@@ -8,7 +8,12 @@ import numpy as np
 import scipy.signal as scft
 
 import elasticai.preprocessor_plugins.filter_data as hw_filters
-from elasticai.preprocessor._basics import DataTransient, PreprocessingModule
+from elasticai.preprocessor._basics import (
+    DataTransient,
+    PreprocessingModule,
+    reinterpret_as_signed,
+    wrap_codes,
+)
 from elasticai.preprocessor._common_func import CommonDigitalFunctions
 from elasticai.preprocessor._plot_helper import (
     get_plot_color,
@@ -275,10 +280,42 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
         if self._settings.sampling_rate != x.sampling_rate:
             self._settings.sampling_rate = x.sampling_rate
             self.__process_filter()
+        data, total_bits, is_signed = self._process(x)
         return DataTransient(
-            data=self.forward_float(x.data),
+            data=data,
             sampling_rate=x.sampling_rate,
+            total_bits=total_bits,
+            is_signed=is_signed,
         )
+
+    def forward_quant(self, x: np.ndarray, total_bits: int, is_signed: bool) -> np.ndarray:
+        """Forward function for integer codes, behaves like the Verilog designs. These compute signed,
+        so unsigned codes >= 2^(total_bits-1) are read as negative numbers.
+        IIR filters other than a biquad have no hardware and compute in float.
+        :param x:           Numpy array with integer codes (one channel)
+        :param total_bits:  Integer with total bitwidth, also used for the coefficients
+        :param is_signed:   Boolean if the input codes are signed
+        :return:            Numpy array with the output codes
+        """
+        is_fir = self._settings.method == FilterTargets.FIR
+        if is_fir and self._settings.b_type == FilterBTypes.Allpass:
+            delay = self._settings._num_delay_taps - 1
+            return np.concatenate([np.zeros(delay, dtype=x.dtype), x])[: x.size]
+
+        uses_mac_core = self._uses_mac_core()
+        if uses_mac_core:
+            coeffs = self.get_coeffs_quantized(bit_size=total_bits)[0]
+            if not is_fir and not (len(coeffs.b) == 3 and len(coeffs.a) == 3):
+                return super().forward_quant(x, total_bits, is_signed)
+
+        signed = reinterpret_as_signed(x, total_bits, is_signed)
+        if uses_mac_core:
+            # fraction_width=0: the values of the model are the codes
+            out = self._filt_mac_core(signed, total_bits, 0, coeffs.b, coeffs.a)
+        else:
+            # FIR_SIMPLE_LOW: (x[n] + x[n-1]) / 2, rounded down
+            out = (signed + np.concatenate([np.zeros(1, dtype=np.int64), signed])[: signed.size]) >> 1
+        return wrap_codes(out, total_bits, is_signed)
 
     def filt_quantized(
         self,
@@ -310,7 +347,7 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
             self._coeff_a = np.asarray(params.a)
 
         if self._uses_mac_core():
-            return self._filt_mac_core(xin, total_bitwidth, fraction_width)
+            return self._filt_mac_core(xin, total_bitwidth, fraction_width, self._coeff_b, self._coeff_a)
         x = self._quantize_fxp(xin)
         x = self.forward_float(x)
         x = self._quantize_fxp(x)
@@ -326,11 +363,20 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
             or self._settings.f_filt[0] / self._settings.sampling_rate == 0.5
         )
 
-    def _filt_mac_core(self, xin: np.ndarray, total_bitwidth: int, fraction_width: int) -> np.ndarray:
+    def _filt_mac_core(
+        self,
+        xin: np.ndarray,
+        total_bitwidth: int,
+        fraction_width: int,
+        coeff_b: np.ndarray | list,
+        coeff_a: np.ndarray | list,
+    ) -> np.ndarray:
         """Bit-exact model of the Verilog designs using MAC_CORE (direct form 1, rounding half up)
         :param xin:             Numpy array with transient data
         :param total_bitwidth:  Integer with total bitwidth
         :param fraction_width:  Integer with fraction width of the data
+        :param coeff_b:         Quantized numerator coefficients
+        :param coeff_a:         Quantized denominator coefficients
         :return:                Numpy array with filtered data
         """
         is_iir = self._settings.method == FilterTargets.IIR
@@ -342,8 +388,8 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
         def clamp(value: int) -> int:
             return max(min(value, arith.maximum_as_integer), arith.minimum_as_integer)
 
-        weights_b = [round(val * 2**frac_coeff) for val in np.atleast_1d(self._coeff_b).tolist()]
-        weights_a = [round(val * 2**frac_coeff) for val in np.atleast_1d(self._coeff_a).tolist()[1:]]
+        weights_b = [round(val * 2**frac_coeff) for val in np.atleast_1d(coeff_b).tolist()]
+        weights_a = [round(val * 2**frac_coeff) for val in np.atleast_1d(coeff_a).tolist()[1:]]
         if not is_iir and len(weights_b) % 2 == 1:
             # the design FIR_HALF mirrors the first half of the coefficients
             half = len(weights_b) // 2
@@ -431,10 +477,11 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
         id: str,
         target: str,
         path2save: Path,
-        total_bitwidth: int,
+        total_bitwidth: int | None = None,
         frac_bitwidth: int = 0,
-        is_signed: bool = True,
+        is_signed: bool | None = None,
     ) -> None:
+        total_bitwidth, is_signed = self._design_input_format(total_bitwidth, is_signed)
         supported_targets = ["mcu", "pc", "fpga"]
         if target.lower() not in supported_targets:
             raise ValueError(f"Target {target} is not supported: only {supported_targets}")

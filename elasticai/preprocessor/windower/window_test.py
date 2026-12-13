@@ -10,6 +10,7 @@ from hypothesis import strategies as st
 from hypothesis.extra.numpy import arrays
 
 from elasticai.preprocessor import get_path_to_project
+from elasticai.preprocessor._basics import DataTransient
 from elasticai.preprocessor.thresholding import (
     ThresholdTargets,
 )
@@ -351,6 +352,15 @@ class TestCreateDesign:
             assert (tmpdir / exp_c).exists()
             assert (tmpdir / exp_h).exists()
             assert (tmpdir / exp_tmpl).exists()
+
+
+def test_quantized_sequence_with_overlap_slides_like_hardware() -> None:
+    settings = WindowSettings(
+        sampling_rate=1000.0, window_sec=4e-3, overlap_sec=2e-3, method_window=WindowerTargets.Sequence
+    )
+    out = WindowSequencer(settings)(DataTransient(np.arange(1, 7), 1000.0, total_bits=8))
+    assert out.data.tolist() == [[0, 0, 1, 2], [1, 2, 3, 4], [3, 4, 5, 6]]
+    assert (out.total_bits, out.is_signed) == (8, True)
 
 
 if __name__ == "__main__":

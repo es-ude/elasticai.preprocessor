@@ -220,7 +220,9 @@ Notes:
 
 ### Hardware design generation
 
-`create_design(id, target, path2save, total_bitwidth, frac_bitwidth, is_signed)` exports the calibrated mapping as hardware block:
+`create_design(id, target, path2save, total_bitwidth=None, frac_bitwidth=0, is_signed=None)` exports the calibrated mapping as hardware block:
+
+Without `total_bitwidth` / `is_signed` the input format of the last quantized run is used (`dut(x)` with `total_bits`).
 
 | `target`                                                       | Output                                                                                              |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |

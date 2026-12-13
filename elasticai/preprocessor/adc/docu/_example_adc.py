@@ -35,9 +35,6 @@ def process_data(data: Data) -> Data:
     dut.create_design(
         settings=CreateSequentialSettings(
             target="fpga",
-            total_bitwidth=sets.total_bits,
-            frac_bitwidth=sets.frac_bits,
-            do_signed=sets.is_signed,
             path2build=get_path_to_project("build"),
         )
     )

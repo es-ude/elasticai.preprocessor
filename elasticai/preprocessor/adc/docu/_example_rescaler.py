@@ -16,17 +16,18 @@ def process_data(data: Data) -> Data:
     dut = PreprocessingSequential(
         Rescaler(settings=sets),
     )
+    # integer codes of the 1e4 times scaled input
+    codes = np.asarray(1e4 * data.data, dtype=int)
     out = dut(
-        x=np.asarray(1e4 * data.data, dtype=int),
+        x=codes,
         fs=data.sampling_rate,
     )
     dut.eval()
+    # the design takes its data format from a quantized run
+    dut(x=codes, fs=data.sampling_rate, total_bits=16)
     dut.create_design(
         settings=CreateSequentialSettings(
             target="mcu",
-            total_bitwidth=sets.total_bits,
-            frac_bitwidth=sets.frac_bits,
-            do_signed=sets.is_signed,
             path2build=get_path_to_project("build"),
         )
     )

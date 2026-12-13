@@ -78,20 +78,25 @@ class DataNormalization(PreprocessingModule[DataTransient, DataTransient]):
             raise NotImplementedError("Selected mode is not available.")
 
     def __call__(self, x: DataTransient) -> DataTransient:
+        data, total_bits, is_signed = self._process(x)
         return DataTransient(
-            data=self.forward_float(x.data),
-            sampling_rate=x.sampling_rate,
+            data=data, sampling_rate=x.sampling_rate, total_bits=total_bits, is_signed=is_signed
         )
+
+    def _output_format(self, total_bits: int, is_signed: bool) -> tuple[int | None, bool]:
+        """The normalized values are not quantized anymore"""
+        return None, is_signed
 
     def create_design(
         self,
         id: str,
         target: str,
         path2save: Path,
-        total_bitwidth: int,
+        total_bitwidth: int | None = None,
         frac_bitwidth: int = 0,
-        is_signed: bool = True,
+        is_signed: bool | None = None,
     ) -> None:
+        total_bitwidth, is_signed = self._design_input_format(total_bitwidth, is_signed)
         supported_targets = ["mcu", "pc", "fpga"]
         target = target.lower()
         if target not in supported_targets:

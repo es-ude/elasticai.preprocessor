@@ -767,5 +767,70 @@ class TestDigitalFilters(TestCase):
             self.assert_c_compiles(project_dir, path2save / "filter_fir_delay_0.c")
 
 
+def _filter(method: str, n_order: int, f_filt: list, b_type: str) -> Filtering:
+    return Filtering(
+        FilterSettings(
+            sampling_rate=1e3,
+            n_order=n_order,
+            f_filt=f_filt,
+            method=FilterTargets(method),
+            f_type=FilterFTypes("butter"),
+            b_type=FilterBTypes(b_type),
+        )
+    )
+
+
+def _codes(size: int = 200) -> np.ndarray:
+    return np.random.default_rng(1).integers(-128, 128, size=size)
+
+
+@pytest.mark.parametrize(
+    "method, n_order, f_filt, b_type",
+    [
+        ("fir", 8, [100.0], "lowpass"),
+        ("fir", 7, [100.0], "lowpass"),
+        ("iir", 2, [100.0], "lowpass"),
+        ("iir", 2, [100.0], "highpass"),
+    ],
+)
+def test_forward_quant_matches_mac_core_model(method: str, n_order: int, f_filt: list, b_type: str):
+    data = _codes()
+    out = _filter(method, n_order, f_filt, b_type)(DataTransient(data, 1e3, total_bits=8))
+    reference = _filter(method, n_order, f_filt, b_type).filt_quantized(
+        xin=data / 128, total_bitwidth=8, fraction_width=7
+    )
+    np.testing.assert_array_equal(out.data, np.round(reference * 128).astype(int))
+    assert out.total_bits == 8 and out.data.dtype == np.int64
+
+
+def test_forward_quant_does_not_change_the_float_filter() -> None:
+    dut = _filter("iir", 2, [100.0], "lowpass")
+    data = _codes().astype(float)
+    before = dut.forward_float(data)
+    dut(DataTransient(data.astype(int), 1e3, total_bits=8))
+    np.testing.assert_array_equal(dut.forward_float(data), before)
+
+
+def test_forward_quant_simple_lowpass_rounds_down() -> None:
+    dut = _filter("fir", 1, [500.0], "lowpass")
+    out = dut(DataTransient(np.array([1, 2, -5, 0]), 1e3, total_bits=8))
+    assert out.data.tolist() == [0, 1, -2, -3]
+
+
+def test_forward_quant_delay() -> None:
+    dut = _filter("fir", 1, [100.0], "allpass")
+    data = _codes(20)
+    delay = dut._settings._num_delay_taps - 1
+    out = dut(DataTransient(data, 1e3, total_bits=8))
+    np.testing.assert_array_equal(out.data, dut.forward_float(data.astype(float)).astype(int))
+    np.testing.assert_array_equal(out.data[delay:], data[: data.size - delay])
+
+
+def test_forward_quant_unsigned_is_read_as_signed() -> None:
+    dut = _filter("fir", 1, [500.0], "lowpass")
+    out = dut(DataTransient(np.array([127, 129]), 1e3, total_bits=8, is_signed=False))
+    assert out.data.tolist() == [63, 0]
+
+
 if __name__ == "__main__":
     main()

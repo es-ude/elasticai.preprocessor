@@ -120,7 +120,9 @@ The responses are evaluated with `scipy.signal.freqs` (analog domain).
 
 ### Hardware design generation
 
-`create_design(id, target, path2save, total_bitwidth, frac_bitwidth=0, is_signed=True)` exports the filter as hardware block. Supported targets (case-insensitive): `"mcu"`, `"pc"` (C code) and `"fpga"` (Verilog). `total_bitwidth` must be between 2 and 32.
+`create_design(id, target, path2save, total_bitwidth=None, frac_bitwidth=0, is_signed=None)` exports the filter as hardware block. Supported targets (case-insensitive): `"mcu"`, `"pc"` (C code) and `"fpga"` (Verilog). `total_bitwidth` must be between 2 and 32.
+
+Without `total_bitwidth` / `is_signed` the input format of the last quantized run is used (`dut(x)` with `total_bits`).
 
 **C code (`"mcu"`, `"pc"`)**
 

@@ -96,7 +96,9 @@ Notes:
 
 ### Hardware design generation
 
-`create_design(id, target, path2save, total_bitwidth, frac_bitwidth=0, is_signed=True)` exports the module as hardware block.
+`create_design(id, target, path2save, total_bitwidth=None, frac_bitwidth=0, is_signed=None)` exports the module as hardware block.
+
+Without `total_bitwidth` / `is_signed` the input format of the last quantized run is used (`dut(x)` with `total_bits`).
 
 | `target` (case-insensitive) | Status                                                      |
 | --------------------------- | ----------------------------------------------------------- |

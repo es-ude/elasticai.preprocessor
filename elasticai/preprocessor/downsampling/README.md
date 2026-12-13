@@ -24,7 +24,7 @@ Details:
   - Acts as a moving-average filter combined with decimation, so it reduces noise and aliasing compared to pure subsampling.
 - **CIC**
   - The input samples are rounded to integers before filtering (integer arithmetic as in the hardware implementation).
-  - The output is normalized by the filter gain `dsr ** num_stages`.
+  - The output of `forward_float()` is normalized by the filter gain `dsr ** num_stages`.
 - **Polyphase**
   - Each stage halves the sampling rate. The stage kernel is `[1, 2, 1]` (second order, used by `forward_float()`) or `[1, 1]` (first order).
   - The output is **not normalized**. The amplitude is scaled by the DC gain of the filter (4 per stage for second order, 2 per stage for first order).
@@ -91,7 +91,9 @@ Notes:
 
 ### Hardware design generation
 
-`create_design(id, target, path2save, total_bitwidth, frac_bitwidth=0, is_signed=True)` exports the module as hardware block.
+`create_design(id, target, path2save, total_bitwidth=None, frac_bitwidth=0, is_signed=None)` exports the module as hardware block.
+
+Without `total_bitwidth` / `is_signed` the input format of the last quantized run is used (`dut(x)` with `total_bits`).
 
 | `target` (case-insensitive) | `Subsampling` | `Simple` | `CIC` | `Polyphase` |
 | --------------------------- | :-----------: | :------: | :---: | :---------: |
@@ -106,5 +108,8 @@ Requirements and behaviour:
 - `dsr >= 1` and `num_stages >= 1` are required.
 - `total_bitwidth` must be between 2 and 32. It is the bit width of the data stream at the block.
 - `is_signed` is only used for the C designs. `frac_bitwidth` is not used.
+- The `CIC` and `Polyphase` Verilog designs compute signed. `DATA_IN` has `total_bitwidth + 1` bits: unsigned
+  signals are filled with 0 by Verilog, signed data needs the copied sign bit (or a `signed` signal). The signed
+  output is one bit wider too.
 - `CIC`: `dsr` and `num_stages` are passed as `DEC_RATE` and `N_DEC`.
 - `Polyphase`: for the C design the first-order variant is used if `num_stages` is odd, otherwise the second-order variant. In the Verilog designs `dsr` is passed as `POLY_ORDER`.

@@ -332,10 +332,25 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
             case _:
                 raise AttributeError(f"Unknown rescaling method: {self._settings.method}")
 
+    def _output_format(self, total_bits: int, is_signed: bool) -> tuple[int | None, bool]:
+        """The output format is defined by the settings, not by the input"""
+        return self._settings.total_bits, self._settings.is_signed
+
+    def forward_quant(self, x: np.ndarray, total_bits: int, is_signed: bool) -> np.ndarray:
+        """Bit-exact to the hardware (`forward_hw`), in train mode the data is used for calibration before.
+        All methods return integer codes, also `fxp`.
+        """
+        codes = x.astype(np.int32 if is_signed else np.uint32)
+        if self.training:
+            self.forward_float(codes)
+        return self.forward_hw(codes).astype(np.int64)
+
     def __call__(self, x: DataTransient) -> DataTransient:
+        data, total_bits, is_signed = self._process(x)
+        if x.total_bits is None and data.dtype.kind in "iu":
+            total_bits, is_signed = self._settings.total_bits, self._settings.is_signed
         return DataTransient(
-            data=self.forward_float(x.data),
-            sampling_rate=x.sampling_rate,
+            data=data, sampling_rate=x.sampling_rate, total_bits=total_bits, is_signed=is_signed
         )
 
     def create_design(
@@ -343,14 +358,15 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
         id: str,
         target: str,
         path2save: Path,
-        total_bitwidth: int,
-        frac_bitwidth: int,
-        is_signed: bool,
+        total_bitwidth: int | None = None,
+        frac_bitwidth: int = 0,
+        is_signed: bool | None = None,
     ) -> None:
         """Exporting the calibrated (fixed) affine mapping as hardware block.
         `total_bitwidth` and `is_signed` describe the INPUT data of the block (`settings.is_signed_in` overrides
         `is_signed`), the output format comes from the settings. The module must be calibrated before.
         """
+        total_bitwidth, is_signed = self._design_input_format(total_bitwidth, is_signed)
         if isinstance(target, str):
             target0 = BuildPlatformTargets(target.lower())
         else:

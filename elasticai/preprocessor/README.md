@@ -22,6 +22,43 @@ The layers are sorted for the position to use in the processing stage. We recomm
 | [**Windower**](windower/README.md)                   | *windower*        | Extracting windows from data stream (sliding, sequence, event)                                | 
 | [**Spike Detection Algorithm (SDA)**](sda/README.md) | *sda*             | Extracting event-based and aligned windows                                                    | 
 
+## Quantized forward path
+
+Every module has `forward_float` (ideal computation) and `forward_quant` (integer codes, behaves like the hardware).
+The data objects carry the format of integer codes (`total_bits`, `is_signed`). With `total_bits=None` (default) all
+modules compute in float.
+
+```python
+out = pipeline(codes, fs, total_bits=12)  # integer input data, signed
+```
+
+`ConversionResampler` with `is_int_output=True` sets the format itself, all following modules then compute on codes.
+`frac_bits` is not needed: it stays an internal setting of the modules (e.g. of the filter coefficients).
+
+| Module | Quantized computation (behaves like the Verilog design) |
+|---|---|
+| `Filtering` (FIR, biquad) | signed arithmetic |
+| `DownSampling` subsampling, simple | signed arithmetic |
+| `DownSampling` CIC | keeps the gain, signed output with `1 + num_stages * clog2(dsr)` additional bits |
+| `DownSampling` polyphase, `dsr=2` | kernel `[1, 2, 1]`, signed output with 3 additional bits |
+| `Thresholding` constant, moving average | signed arithmetic, non power of two windows are one sample late |
+| `EventDetection.get_events_quant` | unsigned hysteresis wraps below `THR_OFF` |
+| `WindowSequencer` sequence, sliding | windows always slide (the overlap is used) |
+| `Rescaler` | `forward_hw` |
+| all others (no design) | float, rounded (half up) and saturated |
+| `DataNormalization`, `EventPreprocessor` | output is float again |
+
+Known limits of the designs, which the models reproduce (a warning is logged):
+
+- Filters, mean and moving average compute signed: unsigned codes >= 2^(total_bits-1) are read as negative.
+- The polyphase designs only implement `dsr` 1 and 2.
+
+Absolute values in the settings (e.g. `thr_val`) are given in codes if the input is quantized.
+
+Every module remembers the input format of its last quantized run, `create_design` uses it: `total_bitwidth` and
+`is_signed` can be omitted, `CreateSequentialSettings` only takes `target` and `path2build`. In eval mode the format
+is fixed, a run with another one raises an error. `ConversionResampler` defines the format by its settings.
+
 ## Methods for Data Adaption / Augmentation
 The following layers are used to generate data signals in order to fed-in in the pre-processing pipeline or other use-cases.
 

@@ -25,12 +25,13 @@ def process_data(data: Data) -> Data:
         x=data.data,
         fs=data.sampling_rate,
     )
+    # the design takes its data format from a quantized run
+    limit = 2 ** (8 - 1) - 1
+    codes = np.round(data.data / np.max(np.abs(data.data)) * limit).astype(int)
+    dut(x=codes, fs=data.sampling_rate, total_bits=8)
     dut.create_design(
         settings=CreateSequentialSettings(
             target="fpga",
-            total_bitwidth=8,
-            frac_bitwidth=7,
-            do_signed=True,
             path2build=get_path_to_project("build"),
         )
     )

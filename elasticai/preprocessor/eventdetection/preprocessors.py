@@ -135,8 +135,11 @@ class EventPreprocessor:
 
     def __call__(self, x: DataTransient) -> DataTransient:
         self._settings.sampling_rate = x.sampling_rate
+        # quantized input is computed in float (the squared methods would overflow small integers),
+        # the output is not quantized anymore
+        data = x.data if x.total_bits is None else np.asarray(x.data, dtype=np.float64)
         return DataTransient(
-            data=self.forward_float(x.data),
+            data=self.forward_float(data),
             sampling_rate=self._settings.sampling_rate,
         )
 

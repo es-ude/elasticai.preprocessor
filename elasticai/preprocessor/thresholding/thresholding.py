@@ -6,7 +6,12 @@ from pathlib import Path
 import numpy as np
 
 import elasticai.preprocessor_plugins.thresholding.utils as hw_utils
-from elasticai.preprocessor._basics import DataTransient, PreprocessingModule
+from elasticai.preprocessor._basics import (
+    DataTransient,
+    PreprocessingModule,
+    reinterpret_as_signed,
+    wrap_codes,
+)
 from elasticai.preprocessor_plugins.thresholding.src import c_compile
 
 
@@ -93,10 +98,11 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
         id: str,
         target: str,
         path2save: Path,
-        total_bitwidth: int,
+        total_bitwidth: int | None = None,
         frac_bitwidth: int = 0,
-        is_signed: bool = True,
+        is_signed: bool | None = None,
     ) -> None:
+        total_bitwidth, is_signed = self._design_input_format(total_bitwidth, is_signed)
         supported_targets = ["mcu", "pc", "fpga"]
         if target.lower() not in supported_targets:
             raise ValueError(f"Target {target} is not supported: only {supported_targets}")
@@ -238,10 +244,53 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
         self._val_thr = data[0]
         return data
 
+    def _do_mavg_hw(self, signed: np.ndarray, absolute: bool) -> np.ndarray:
+        """Bit-exact model of the moving average designs (mov_avg_*.v)
+        - power of two: mean of the last window including the current sample, rounded down
+        - other lengths: divides the previous sum (one sample delayed), rounded towards zero
+        - absolute: negative values are inverted (~x = -x - 1), not negated
+        :param signed:      Numpy array with signed input values
+        :param absolute:    Boolean for averaging the (approximated) absolute values
+        :return:            Numpy array with threshold values
+        """
+        length = self._settings.window_length
+        if length < 1:
+            raise ValueError("The window must have at least one sample")
+        values = np.where(signed < 0, ~signed, signed) if absolute else signed
+        cumsum = np.cumsum(np.concatenate([np.zeros(length, dtype=np.int64), values]))
+        sums = cumsum[length:] - cumsum[:-length]
+        if self._is_power_of_two(length):
+            return sums >> (length.bit_length() - 1)
+        previous = np.concatenate([np.zeros(1, dtype=np.int64), sums])[: sums.size]
+        return np.sign(previous) * (np.abs(previous) // length)
+
+    def forward_quant(self, x: np.ndarray, total_bits: int, is_signed: bool) -> np.ndarray:
+        """Forward function for integer codes, behaves like the Verilog designs (constant and moving
+        averages). The moving averages compute signed. The other methods have no hardware and compute in float.
+        :param x:           Numpy array with integer codes (one channel)
+        :param total_bits:  Integer with total bitwidth
+        :param is_signed:   Boolean if the codes are signed
+        :return:            Numpy array with the threshold codes
+        """
+        match self._settings.method:
+            case ThresholdTargets.Constant:
+                value = self._settings.thr_val
+                if self._settings.do_quant:
+                    value = np.floor(value)
+                # Verilog rounds a real parameter half away from zero and keeps the lower bits
+                self._val_thr = int(np.sign(value) * np.floor(np.abs(value) + 0.5))
+                return wrap_codes(np.full(x.shape, self._val_thr), total_bits, is_signed)
+            case ThresholdTargets.MovingAverage | ThresholdTargets.MovingAverageAbsolute:
+                signed = reinterpret_as_signed(x, total_bits, is_signed)
+                absolute = self._settings.method == ThresholdTargets.MovingAverageAbsolute
+                return wrap_codes(self._do_mavg_hw(signed, absolute), total_bits, is_signed)
+            case _:
+                return super().forward_quant(x, total_bits, is_signed)
+
     def __call__(self, x: DataTransient) -> DataTransient:
+        data, total_bits, is_signed = self._process(x)
         return DataTransient(
-            data=self.forward_float(x=x.data),
-            sampling_rate=x.sampling_rate,
+            data=data, sampling_rate=x.sampling_rate, total_bits=total_bits, is_signed=is_signed
         )
 
     def get_threshold_position(self, xin: np.ndarray, pre_time: float = 0.0) -> np.ndarray:

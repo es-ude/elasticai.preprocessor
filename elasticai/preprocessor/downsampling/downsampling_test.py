@@ -297,5 +297,74 @@ class TestDownSampling(TestCase):
                 assert file.name in files_available
 
 
+def _quantized(
+    method: DownSamplingTargets, data: list, dsr: int, is_signed: bool = True
+) -> DataTransient:
+    sets = DownSamplingSettings(method=method, sampling_rate=1000.0, num_stages=2, dsr=dsr)
+    x = DataTransient(np.asarray(data), 1000.0, total_bits=8, is_signed=is_signed)
+    return DownSampling(sets)(x)
+
+
+class TestDownSamplingQuantized(TestCase):
+    def test_subsampling(self):
+        out = _quantized(DownSamplingTargets.Subsampling, [1, 2, 3, 4, 5, 6], 2)
+        self.assertEqual(out.data.tolist(), [1, 3, 5])
+        self.assertEqual((out.total_bits, out.sampling_rate), (8, 500.0))
+
+    def test_mean_power_of_two_rounds_down(self):
+        out = _quantized(DownSamplingTargets.Simple, [1, 2, -1, -2, 3, 4, 4, 4, 9], 4)
+        self.assertEqual(out.data.tolist(), [0, 3])
+
+    def test_mean_other_ratio_rounds_towards_zero(self):
+        out = _quantized(DownSamplingTargets.Simple, [2, 2, 1, -2, -2, -1], 3)
+        self.assertEqual(out.data.tolist(), [1, -1])
+
+    def test_mean_unsigned_is_read_as_signed(self):
+        out = _quantized(DownSamplingTargets.Simple, [200, 201], 2, is_signed=False)
+        self.assertEqual(out.data.tolist(), [200])
+
+    def test_cic_grows_and_keeps_gain(self):
+        out = _quantized(DownSamplingTargets.CIC, [100] * 40, 4)
+        self.assertEqual((out.total_bits, out.is_signed), (8 + 1 + 2 * 2, True))
+        self.assertEqual(out.data[-1], 100 * 4**2)
+
+    def test_cic_is_float_model_times_gain(self):
+        for is_signed, low in [(False, 0), (True, -128)]:
+            data = np.random.default_rng(1).integers(low, low + 256, size=60)
+            out = _quantized(DownSamplingTargets.CIC, data, 4, is_signed=is_signed)
+            sets = DownSamplingSettings(
+                method=DownSamplingTargets.CIC, sampling_rate=1000.0, num_stages=2, dsr=4
+            )
+            np.testing.assert_array_equal(
+                out.data, DownSampling(sets).forward_float(data.astype(float)) * 4**2
+            )
+
+    def test_cic_signed_mixed_window(self):
+        sets = DownSamplingSettings(
+            method=DownSamplingTargets.CIC, sampling_rate=1000.0, num_stages=1, dsr=2
+        )
+        out = DownSampling(sets)(DataTransient(np.array([0, 5, -1, 0, 0]), 1000.0, total_bits=8))
+        self.assertEqual(out.data.tolist(), [0, 4, 0])
+
+    def test_polyphase_grows(self):
+        out = _quantized(DownSamplingTargets.Polyphase, [100] * 16, 2)
+        self.assertEqual((out.total_bits, out.is_signed), (8 + 1 + 2, True))
+        self.assertEqual(out.data[-1], 100 * 4)
+
+    def test_unsigned_full_scale_needs_the_additional_bit(self):
+        out = _quantized(DownSamplingTargets.Polyphase, [255] * 8, 2, is_signed=False)
+        self.assertEqual((out.data[-1], out.total_bits, out.is_signed), (4 * 255, 11, True))
+
+    def test_polyphase_signed_uses_binomial_kernel(self):
+        out = _quantized(DownSamplingTargets.Polyphase, [1, -1, -128, 5, -3, 7], 2)
+        # x[2k+1] + 2*x[2k] + x[2k-1]
+        self.assertEqual(out.data.tolist(), [1, -252, 6])
+
+    def test_polyphase_without_design_uses_float_model(self):
+        out = _quantized(DownSamplingTargets.Polyphase, [100] * 16, 4)
+        self.assertEqual(out.total_bits, 8 + 1 + 2 * 2)
+        self.assertEqual(out.data[-1], 100 * 4**2)
+
+
 if __name__ == "__main__":
     main()
