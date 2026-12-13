@@ -6,7 +6,7 @@ The output sampling rate is `sampling_rate_out = sampling_rate / dsr`.
 
 ## How it works
 
-`DownSampling.forward()` applies the method selected by `method`:
+`DownSampling.forward_float()` applies the method selected by `method`:
 
 | `method`                         | Behaviour                                                                                                                                | Output length (N input samples) |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
@@ -18,7 +18,7 @@ The output sampling rate is `sampling_rate_out = sampling_rate / dsr`.
 Details:
 
 - **Subsampling**
-  - `forward()` returns the samples at positions `0, dsr, 2*dsr, ...`.
+  - `forward_float()` returns the samples at positions `0, dsr, 2*dsr, ...`.
   - With `do_subsampling()` you can select a different start offset (`take_sample`) or use data augmentation (see below).
 - **Simple**
   - Acts as a moving-average filter combined with decimation, so it reduces noise and aliasing compared to pure subsampling.
@@ -26,7 +26,7 @@ Details:
   - The input samples are rounded to integers before filtering (integer arithmetic as in the hardware implementation).
   - The output is normalized by the filter gain `dsr ** num_stages`.
 - **Polyphase**
-  - Each stage halves the sampling rate. The stage kernel is `[1, 2, 1]` (second order, used by `forward()`) or `[1, 1]` (first order).
+  - Each stage halves the sampling rate. The stage kernel is `[1, 2, 1]` (second order, used by `forward_float()`) or `[1, 1]` (first order).
   - The output is **not normalized**. The amplitude is scaled by the DC gain of the filter (4 per stage for second order, 2 per stage for first order).
 
 ### Subsampling with augmentation
@@ -76,7 +76,7 @@ settings = DownSamplingSettings(
 
 dut = DownSampling(settings=settings)
 x = np.random.randn(1000)
-y = dut.forward(x)                 # 100 samples
+y = dut.forward_float(x)                 # 100 samples
 print(dut.sampling_rate_out)       # 100.0
 ```
 An example for applying input data (top) and returning the downsampled data (bottom):

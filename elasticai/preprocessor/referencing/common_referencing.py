@@ -72,12 +72,12 @@ class Referencing(PreprocessingModule[DataTransient, DataTransient]):
             case _:
                 raise NotImplementedError
 
-    def forward(self, x: np.ndarray) -> np.ndarray:
+    def forward_float(self, x: np.ndarray) -> np.ndarray:
         active = self._build_dummy_active_mapping(x)
         return x - self._get_reference_map(x, active)
 
     def __call__(self, x: DataTransient) -> DataTransient:
-        return DataTransient(data=self.forward(x=x.data), sampling_rate=x.sampling_rate)
+        return DataTransient(data=self.forward_float(x=x.data), sampling_rate=x.sampling_rate)
 
     @staticmethod
     def _calculate_reference_car_1d(mea_signal: np.ndarray, mapp_used: np.ndarray) -> np.ndarray:

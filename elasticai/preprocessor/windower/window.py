@@ -163,14 +163,14 @@ class WindowSequencer(PreprocessingModule[DataTransient, DataWaveform]):
                 sequence_window[ite, :] = cutted_signal
             return sequence_window
 
-    def forward(self, x: np.ndarray) -> np.ndarray:
+    def forward_float(self, x: np.ndarray) -> np.ndarray:
         match self._settings.method_window:
             case WindowerTargets.Sequence:
                 return self._do_sequencing(x)
             case WindowerTargets.Sliding:
                 return self._do_sliding(x)
             case WindowerTargets.Event:
-                signal_preprocessed = self._preprocessor.forward(x)
+                signal_preprocessed = self._preprocessor.forward_float(x)
                 return self._do_event_detection(
                     signal=x,
                     thr=self._settings.threshold,
@@ -183,7 +183,7 @@ class WindowSequencer(PreprocessingModule[DataTransient, DataWaveform]):
     def __call__(self, x: DataTransient) -> DataWaveform:
         self._settings.sampling_rate = x.sampling_rate
         return DataWaveform(
-            data=self.forward(x=x.data),
+            data=self.forward_float(x=x.data),
             xpos=np.asarray([0]),
             label=np.asarray([255]),
             sampling_rate=self._settings.sampling_rate,

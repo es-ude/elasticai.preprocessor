@@ -94,7 +94,7 @@ def test_build_equal(
             method="constant", sampling_rate=100.0, window_sec=1.0, do_quant=False, thr_val=const
         )
         dut = Thresholding(settings=sets)
-        dut.forward(
+        dut.forward_float(
             x=np.array([0, 0, 0, 0, 0]),
         )
         dut.create_design(

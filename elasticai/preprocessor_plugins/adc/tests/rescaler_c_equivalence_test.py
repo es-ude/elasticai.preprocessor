@@ -183,7 +183,7 @@ def test_adc_c_matches_python(
 
         data_calib = rng.integers(in_min // 4, in_max // 4 + 1, size=500)
         dut = Rescaler(settings=settings)
-        dut.forward(data_calib)
+        dut.forward_float(data_calib)
         dut.eval()
         hw = dut.get_hw_params()
 
@@ -224,7 +224,7 @@ def test_adc_c_matches_python(
         dtype_in = np.dtype(
             f"{'int' if is_signed_in else 'uint'}{max(8, 2 ** int(np.ceil(np.log2(bitwidth_in))))}"
         )
-        data_py = dut.forward(x=data_in.astype(dtype_in))
+        data_py = dut.forward_float(x=data_in.astype(dtype_in))
         data_hw = dut.forward_hw(data_in.astype(dtype_in))
         tolerance = 0 if settings.scale_pow2 else 1
         for idx, (inp, outp, outp_hw) in enumerate(zip(data_in, data_py, data_hw)):

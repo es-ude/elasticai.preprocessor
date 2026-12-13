@@ -114,15 +114,15 @@ def test_forward_input_handling() -> None:
     for method in ALL_METHODS:
         for data_type in ["float32", "float64"]:
             with pytest.raises(AttributeError):
-                get_rescaler(method).forward(make_data(low=-100, high=100, n=101).astype(data_type))
+                get_rescaler(method).forward_float(make_data(low=-100, high=100, n=101).astype(data_type))
         for data_type in ["int8", "uint8", "int16", "uint16", "int32", "int64"]:
             data = np.arange(0, 100, dtype=data_type)
-            assert get_rescaler(method).forward(data).shape == data.shape
+            assert get_rescaler(method).forward_float(data).shape == data.shape
         with pytest.raises(ValueError):
-            get_rescaler(method).forward(np.array([], dtype=np.int16))
+            get_rescaler(method).forward_float(np.array([], dtype=np.int16))
         fixed = get_rescaler(method, update_params=False)
         fixed.apply_params(1.0, 0.0)
-        assert fixed.forward(np.array([], dtype=np.int16)).size == 0
+        assert fixed.forward_float(np.array([], dtype=np.int16)).size == 0
 
 
 def test_call_matches_forward_and_keeps_sampling_rate() -> None:
@@ -131,7 +131,7 @@ def test_call_matches_forward_and_keeps_sampling_rate() -> None:
         rescaler = get_rescaler(method)
         out = rescaler(DataTransient(data=data, sampling_rate=1000.0))
         assert out.sampling_rate == 1000.0
-        np.testing.assert_array_equal(out.data, rescaler.forward(data))
+        np.testing.assert_array_equal(out.data, rescaler.forward_float(data))
 
 
 def test_output_dtype_and_code_range() -> None:
@@ -142,7 +142,7 @@ def test_output_dtype_and_code_range() -> None:
         case = f"{method}, {total_bits}, {frac_bits}, {is_signed}"
         qmin, qmax, lower, dtype = limits(method, total_bits, is_signed)
         rescaler = get_rescaler(method, total_bits, frac_bits, is_signed)
-        out = rescaler.forward(data)
+        out = rescaler.forward_float(data)
         codes = to_codes(out, rescaler)
 
         if method == RescalerTargets.FxP:
@@ -169,7 +169,7 @@ def test_fxp_codes_equal_int_asym_codes() -> None:
         fxp = get_rescaler(RescalerTargets.FxP, total_bits, frac_bits, is_signed)
         asym = get_rescaler(RescalerTargets.IntAsym, total_bits, frac_bits, is_signed)
         np.testing.assert_array_equal(
-            to_codes(fxp.forward(data), fxp), asym.forward(data).astype(np.int64)
+            to_codes(fxp.forward_float(data), fxp), asym.forward_float(data).astype(np.int64)
         )
 
 
@@ -180,14 +180,14 @@ def test_extreme_input_values_span_output_range() -> None:
         data = np.array([info.min, info.min // 2 + info.max // 2, info.max], dtype=data_type)
         for method in AFFINE_METHODS:
             rescaler = get_rescaler(method, 8, 2, True)
-            codes = to_codes(rescaler.forward(data), rescaler)
+            codes = to_codes(rescaler.forward_float(data), rescaler)
             assert qmin <= codes[0] <= qmin + 1, f"{method}, {data_type}"
             assert qmax - 1 <= codes[-1] <= qmax, f"{method}, {data_type}"
             assert np.all(np.diff(codes) >= 0), f"{method}, {data_type}"
 
     for data_type in ["int8", "int16", "int32", "int64"]:
         info = np.iinfo(data_type)
-        out = get_rescaler(RescalerTargets.IntSym, 8, 2, True).forward(
+        out = get_rescaler(RescalerTargets.IntSym, 8, 2, True).forward_float(
             np.array([info.min, 0, info.max], dtype=data_type)
         )
         assert out[0] == -127 and out[1] == 0 and 126 <= out[2] <= 127, data_type
@@ -197,7 +197,7 @@ def test_int_sym() -> None:
     for total_bits, frac_bits, is_signed in BIT_CONFIGS:
         _, qmax, _, _ = limits(RescalerTargets.IntSym, total_bits, is_signed)
         rescaler = get_rescaler(RescalerTargets.IntSym, total_bits, frac_bits, is_signed)
-        out = rescaler.forward(np.array([0, 1000], dtype=np.int32))
+        out = rescaler.forward_float(np.array([0, 1000], dtype=np.int32))
         zero_point = 0 if is_signed else (qmax + 1) // 2
         assert out[0] == zero_point and rescaler.zero_point == zero_point
         assert out[1] == qmax
@@ -205,17 +205,17 @@ def test_int_sym() -> None:
     d = make_data(low=0, high=1000, n=500, seed=4)
     out = (
         get_rescaler(RescalerTargets.IntSym, 8, 2, True)
-        .forward(np.concatenate([d, -d, [0]]))
+        .forward_float(np.concatenate([d, -d, [0]]))
         .astype(np.int64)
     )
     np.testing.assert_array_equal(out[:500], -out[500:1000])
     assert out[-1] == 0
-    out = get_rescaler(RescalerTargets.IntSym, 8, 2, True).forward(
+    out = get_rescaler(RescalerTargets.IntSym, 8, 2, True).forward_float(
         np.array([-1000, 0, 1000], dtype=np.int16)
     )
     np.testing.assert_array_equal(out, [-127, 0, 127])
 
-    out = get_rescaler(RescalerTargets.IntSym, 8, 2, False).forward(
+    out = get_rescaler(RescalerTargets.IntSym, 8, 2, False).forward_float(
         np.array([-100, 0, 50, 100], dtype=np.int16)
     )
     assert out.dtype == np.uint8
@@ -225,14 +225,14 @@ def test_int_sym() -> None:
 def test_int_asym() -> None:
     data = np.arange(256, dtype=np.uint8)
     for is_signed, shift, dtype in [(True, 128, np.int8), (False, 0, np.uint8)]:
-        out = get_rescaler(RescalerTargets.IntAsym, 8, 2, is_signed).forward(data)
+        out = get_rescaler(RescalerTargets.IntAsym, 8, 2, is_signed).forward_float(data)
         assert out.dtype == dtype
         np.testing.assert_array_equal(out.astype(np.int64), data.astype(np.int64) - shift)
 
     data = make_data(low=0, high=500, n=501, seed=8)
     # each data set is calibrated by its own rescaler (train mode accumulates the range of all calls)
-    out_a = get_rescaler(RescalerTargets.IntAsym, 8, 2, True).forward(data)
-    out_b = get_rescaler(RescalerTargets.IntAsym, 8, 2, True).forward(data + 1000)
+    out_a = get_rescaler(RescalerTargets.IntAsym, 8, 2, True).forward_float(data)
+    out_b = get_rescaler(RescalerTargets.IntAsym, 8, 2, True).forward_float(data + 1000)
     diff = out_a.astype(np.int64) - out_b.astype(np.int64)
     assert np.max(np.abs(diff)) <= 1
 
@@ -242,7 +242,7 @@ def test_constant_input() -> None:
         qmin, qmax, lower, _ = limits(method, 8, is_signed)
         for value in [0, 42, -42]:
             rescaler = get_rescaler(method, 8, 2, is_signed)
-            out = rescaler.forward(np.full(10, value, dtype=np.int16))
+            out = rescaler.forward_float(np.full(10, value, dtype=np.int16))
             codes = to_codes(out, rescaler)
             case = f"{method}, {is_signed}, {value}"
             assert np.all(np.isfinite(out)), case
@@ -251,7 +251,7 @@ def test_constant_input() -> None:
             if method in AFFINE_METHODS:
                 assert abs(codes[0] - (qmin + qmax) / 2) <= 1, case
 
-    out = get_rescaler(RescalerTargets.IntSym, 8, 2, True).forward(np.zeros(10, dtype=np.int16))
+    out = get_rescaler(RescalerTargets.IntSym, 8, 2, True).forward_float(np.zeros(10, dtype=np.int16))
     np.testing.assert_array_equal(out, np.zeros(10))
 
 
@@ -260,13 +260,13 @@ def test_scale_safe_leaves_headroom() -> None:
     for method in AFFINE_METHODS:
         r_full = get_rescaler(method, 8, 2, False, scale_safe=1.0)
         r_safe = get_rescaler(method, 8, 2, False, scale_safe=2.0)
-        full = to_codes(r_full.forward(data), r_full)
-        safe = to_codes(r_safe.forward(data), r_safe)
+        full = to_codes(r_full.forward_float(data), r_full)
+        safe = to_codes(r_safe.forward_float(data), r_safe)
         assert full.min() <= 1 and full.max() >= 254
         assert abs((safe.max() - safe.min()) - (full.max() - full.min()) / 2) <= 2
         assert abs(safe.min() - (255 - safe.max())) <= 2
 
-    out = get_rescaler(RescalerTargets.IntSym, 8, 2, True, scale_safe=2.0).forward(
+    out = get_rescaler(RescalerTargets.IntSym, 8, 2, True, scale_safe=2.0).forward_float(
         np.array([-1000, 0, 1000], dtype=np.int16)
     )
     assert abs(int(out[2]) - 127 / 2) <= 1 and out[1] == 0
@@ -276,20 +276,20 @@ def test_calibration_and_fixed_params() -> None:
     data = make_data(low=-500, high=500, n=501, seed=11)
     for method in ALL_METHODS:
         calib = get_rescaler(method, 8, 2, True)
-        ref = calib.forward(data)
+        ref = calib.forward_float(data)
         scale, zero_point = calib.scaling_factor, calib.zero_point
-        calib.forward(data * 10)
+        calib.forward_float(data * 10)
         assert calib.scaling_factor > scale, method
 
         fixed = get_rescaler(method, 8, 2, True, update_params=False)
         fixed.apply_params(scale, zero_point)
-        np.testing.assert_array_equal(fixed.forward(data), ref)
-        fixed.forward(data * 10)
+        np.testing.assert_array_equal(fixed.forward_float(data), ref)
+        fixed.forward_float(data * 10)
         assert fixed.scaling_factor == scale and fixed.zero_point == zero_point, method
 
         rescaler = get_rescaler(method, 8, 2, False, update_params=True)
         rescaler.apply_params(2.0, 10.0)
-        codes = to_codes(rescaler.forward(np.array([0, 10, 20], dtype=np.int16)), rescaler)
+        codes = to_codes(rescaler.forward_float(np.array([0, 10, 20], dtype=np.int16)), rescaler)
         np.testing.assert_array_equal(codes, [10, 15, 20])
         assert rescaler.scaling_factor == 2.0 and rescaler.zero_point == 10.0, method
 
@@ -299,21 +299,25 @@ def test_fixed_params_saturate_instead_of_wrap() -> None:
         case = f"{method}, {total_bits}, {frac_bits}, {is_signed}"
         _, qmax, lower, _ = limits(method, total_bits, is_signed)
         calib = get_rescaler(method, total_bits, frac_bits, is_signed)
-        calib.forward(make_data(low=-100, high=100, n=501))
+        calib.forward_float(make_data(low=-100, high=100, n=501))
 
         fixed = get_rescaler(method, total_bits, frac_bits, is_signed, update_params=False)
         fixed.apply_params(calib.scaling_factor, calib.zero_point)
-        codes = to_codes(fixed.forward(np.array([-100000, -100, 0, 100, 100000], dtype=np.int32)), fixed)
+        codes = to_codes(
+            fixed.forward_float(np.array([-100000, -100, 0, 100, 100000], dtype=np.int32)), fixed
+        )
         assert codes[0] == lower, case
         assert codes[-1] == qmax, case
         assert np.all(np.diff(codes) >= 0), case
 
     for method in AFFINE_METHODS:
         calib = get_rescaler(method, 8, 2, False)
-        calib.forward(make_data(low=1000, high=2000, n=501, dtype=np.uint16))
+        calib.forward_float(make_data(low=1000, high=2000, n=501, dtype=np.uint16))
         fixed = get_rescaler(method, 8, 2, False, update_params=False)
         fixed.apply_params(calib.scaling_factor, calib.zero_point)
-        codes = to_codes(fixed.forward(np.array([0, 500, 1500, 3000, 65535], dtype=np.uint16)), fixed)
+        codes = to_codes(
+            fixed.forward_float(np.array([0, 500, 1500, 3000, 65535], dtype=np.uint16)), fixed
+        )
         assert codes[0] == 0 and codes[-1] == 255 and np.all(np.diff(codes) >= 0), method
 
 
@@ -323,7 +327,7 @@ def test_output_is_similar_to_input() -> None:
     for method, total_bits, frac_bits, is_signed in ALL_CASES:
         case = f"{method}, {total_bits}, {frac_bits}, {is_signed}"
         rescaler = get_rescaler(method, total_bits, frac_bits, is_signed)
-        out = rescaler.forward(x)
+        out = rescaler.forward_float(x)
         codes = to_codes(out, rescaler)
         cf = codes.astype(np.float64)
 
@@ -338,7 +342,7 @@ def test_output_is_similar_to_input() -> None:
 
     x = make_data("sine", np.uint16, amplitude=1800.0, offset=2048.0, noise=20.0, n=2000)
     for method, total_bits, frac_bits, is_signed in [c for c in ALL_CASES if c[0] in AFFINE_METHODS]:
-        out = get_rescaler(method, total_bits, frac_bits, is_signed).forward(x)
+        out = get_rescaler(method, total_bits, frac_bits, is_signed).forward_float(x)
         corr = np.corrcoef(x.astype(np.float64), out.astype(np.float64))[0, 1]
         assert corr >= (0.99 if total_bits <= 4 else 0.999), f"{method}, {total_bits}, {is_signed}"
 
@@ -350,9 +354,9 @@ def test_scale_pow2_calibration() -> None:
         case = f"{method}, {total_bits}, {frac_bits}, {is_signed}"
         qmin, qmax, lower, _ = limits(method, total_bits, is_signed)
         free = get_rescaler(method, total_bits, frac_bits, is_signed)
-        free.forward(data)
+        free.forward_float(data)
         rescaler = get_rescaler(method, total_bits, frac_bits, is_signed, scale_pow2=True)
-        codes = to_codes(rescaler.forward(data), rescaler)
+        codes = to_codes(rescaler.forward_float(data), rescaler)
 
         assert np.log2(rescaler.scaling_factor) == rescaler.shift, case
         assert free.scaling_factor <= rescaler.scaling_factor < 2 * free.scaling_factor, case
@@ -366,7 +370,7 @@ def test_scale_pow2_calibration() -> None:
 
     for method in ALL_METHODS:
         rescaler = get_rescaler(method, 8, 2, True, scale_pow2=True)
-        rescaler.forward(np.zeros(10, dtype=np.int16))
+        rescaler.forward_float(np.zeros(10, dtype=np.int16))
         assert rescaler.scaling_factor == 1.0 and rescaler.shift == 0, method
 
 
@@ -381,7 +385,7 @@ def test_scale_pow2_matches_integer_shift_reference() -> None:
         for x in inputs:
             case = f"{method}, {total_bits}, {frac_bits}, {is_signed}, {x.dtype}"
             rescaler = get_rescaler(method, total_bits, frac_bits, is_signed, scale_pow2=True)
-            codes = to_codes(rescaler.forward(x), rescaler)
+            codes = to_codes(rescaler.forward_float(x), rescaler)
 
             shift, zero_point, x64 = rescaler.shift, int(rescaler.zero_point), x.astype(np.int64)
             if shift > 0:
@@ -397,7 +401,7 @@ def test_scale_pow2_rounds_half_up() -> None:
         rescaler.apply_params(4.0, 100.0)
         x = np.array([-6, -2, 2, 6, 10, 1, 3, -1, -3], dtype=np.int16)
         np.testing.assert_array_equal(
-            to_codes(rescaler.forward(x), rescaler),
+            to_codes(rescaler.forward_float(x), rescaler),
             [99, 100, 101, 102, 103, 100, 101, 100, 99],
             err_msg=str(method),
         )
@@ -425,7 +429,7 @@ def test_scale_pow2_similarity_and_saturation() -> None:
         case = f"{method}, {total_bits}, {frac_bits}, {is_signed}"
         _, qmax, lower, _ = limits(method, total_bits, is_signed)
         rescaler = get_rescaler(method, total_bits, frac_bits, is_signed, scale_pow2=True)
-        out = rescaler.forward(x)
+        out = rescaler.forward_float(x)
         assert np.corrcoef(x.astype(np.float64), out.astype(np.float64))[0, 1] >= (
             0.98 if total_bits <= 4 else 0.998
         ), case
@@ -434,7 +438,7 @@ def test_scale_pow2_similarity_and_saturation() -> None:
             method, total_bits, frac_bits, is_signed, update_params=False, scale_pow2=True
         )
         fixed.apply_params(rescaler.scaling_factor, rescaler.zero_point)
-        codes = to_codes(fixed.forward(np.array([-32768, 0, 32767], dtype=np.int16)), fixed)
+        codes = to_codes(fixed.forward_float(np.array([-32768, 0, 32767], dtype=np.int16)), fixed)
         assert codes[0] >= lower and codes[-1] == qmax, case
 
 
@@ -468,7 +472,7 @@ def test_create_design(
     target: BuildPlatformTargets, scale_pow2: bool, files: list[str], tmp_path: Path
 ) -> None:
     dut = get_rescaler(scale_pow2=scale_pow2)
-    dut.forward(make_data(low=0, high=256, n=100, seed=1))
+    dut.forward_float(make_data(low=0, high=256, n=100, seed=1))
     dut.create_design(
         id="1", target=target, path2save=tmp_path, total_bitwidth=8, frac_bitwidth=2, is_signed=False
     )
@@ -478,7 +482,7 @@ def test_create_design(
 def calibrate(rescaler: Rescaler, x: np.ndarray) -> Rescaler:
     """Calibration like in PyTorch: run the data in train mode, then switch to eval mode (fixed parameters)"""
     rescaler.train()
-    rescaler.forward(x)
+    rescaler.forward_float(x)
     return rescaler.eval()
 
 
@@ -517,32 +521,32 @@ def test_train_accumulates_value_range_and_eval_fixes_params() -> None:
         both = calibrate(get_rescaler(method, 8, 2, True), np.concatenate([low, high]))
         rescaler = get_rescaler(method, 8, 2, True)
         assert not rescaler.calibrated
-        rescaler.forward(low)
+        rescaler.forward_float(low)
         assert rescaler.calibrated
-        rescaler.forward(high)
+        rescaler.forward_float(high)
         assert (rescaler.scaling_factor, rescaler.zero_point) == (both.scaling_factor, both.zero_point)
-        rescaler.forward(low)  # a smaller range never shrinks the calibration
+        rescaler.forward_float(low)  # a smaller range never shrinks the calibration
         assert (rescaler.scaling_factor, rescaler.zero_point) == (both.scaling_factor, both.zero_point)
 
         rescaler.reset_calibration()
         assert not rescaler.calibrated
-        rescaler.forward(low)
+        rescaler.forward_float(low)
         only_low = calibrate(get_rescaler(method, 8, 2, True), low)
         assert rescaler.scaling_factor == only_low.scaling_factor
 
-        rescaler.forward(high)
+        rescaler.forward_float(high)
         scale, zero_point = rescaler.scaling_factor, rescaler.zero_point
         rescaler.eval()
-        rescaler.forward(low * 100)
+        rescaler.forward_float(low * 100)
         assert (rescaler.scaling_factor, rescaler.zero_point) == (scale, zero_point), method
         rescaler.train()
-        rescaler.forward(low * 100)
+        rescaler.forward_float(low * 100)
         assert rescaler.scaling_factor > scale, method
 
         with pytest.raises(AttributeError):
-            get_rescaler(method).forward(low.astype(np.float32))
+            get_rescaler(method).forward_float(low.astype(np.float32))
         with pytest.raises(ValueError):
-            get_rescaler(method).forward(np.array([], dtype=np.int32))
+            get_rescaler(method).forward_float(np.array([], dtype=np.int32))
 
 
 def test_adaptive_forward_calibrates_and_fixed_requires_calibration() -> None:
@@ -550,15 +554,15 @@ def test_adaptive_forward_calibrates_and_fixed_requires_calibration() -> None:
     for method in ALL_METHODS:
         adaptive = get_rescaler(method)
         assert not adaptive.calibrated
-        adaptive.forward(data)
+        adaptive.forward_float(data)
         assert adaptive.calibrated
 
         fixed = get_rescaler(method, update_params=False)
         with pytest.raises(RuntimeError):
-            fixed.forward(data)
+            fixed.forward_float(data)
         fixed.apply_params(1.0, 0.0)
         assert fixed.calibrated
-        fixed.forward(data)
+        fixed.forward_float(data)
 
 
 def test_hw_params_scale_pow2() -> None:
@@ -604,7 +608,7 @@ def test_forward_hw_matches_forward_for_scale_pow2() -> None:
         for x in inputs:
             case = f"{method}, {total_bits}, {frac_bits}, {is_signed}, {x.dtype}"
             rescaler = get_rescaler(method, total_bits, frac_bits, is_signed, scale_pow2=True)
-            expected = to_codes(rescaler.forward(x), rescaler)
+            expected = to_codes(rescaler.forward_float(x), rescaler)
             codes = rescaler.forward_hw(x)
             assert codes.dtype == limits(method, total_bits, is_signed)[3], case
             np.testing.assert_array_equal(codes.astype(np.int64), expected, err_msg=case)
@@ -621,7 +625,7 @@ def test_forward_hw_dyadic_scale_is_close_to_forward() -> None:
     for method, total_bits, frac_bits, is_signed in ALL_CASES:
         for x in inputs:
             rescaler = get_rescaler(method, total_bits, frac_bits, is_signed, scale_pow2=False)
-            expected = to_codes(rescaler.forward(x), rescaler)
+            expected = to_codes(rescaler.forward_float(x), rescaler)
             diff = rescaler.forward_hw(x).astype(np.int64) - expected
             assert np.max(np.abs(diff)) <= 1, (
                 f"{method}, {total_bits}, {frac_bits}, {is_signed}, {x.dtype}"
@@ -652,7 +656,7 @@ def test_forward_hw_equals_forward_for_any_fixed_pow2_params(
 ) -> None:
     rescaler = get_rescaler(method, total_bits, 0, is_signed, update_params=False, scale_pow2=True)
     rescaler.apply_params(2.0**shift, float(zero_point))
-    expected = to_codes(rescaler.forward(x), rescaler)
+    expected = to_codes(rescaler.forward_float(x), rescaler)
     np.testing.assert_array_equal(rescaler.forward_hw(x).astype(np.int64), expected)
 
 

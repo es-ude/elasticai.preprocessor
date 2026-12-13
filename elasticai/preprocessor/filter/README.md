@@ -4,7 +4,7 @@ Preprocessing module that applies a **digital IIR or FIR filter** to a transient
 
 ## How it works
 
-When the module is created, the filter coefficients `b` (numerator) and `a` (denominator) are calculated from `FilterSettings`. `forward()` applies them with `scipy.signal.lfilter`.
+When the module is created, the filter coefficients `b` (numerator) and `a` (denominator) are calculated from `FilterSettings`. `forward_float()` applies them with `scipy.signal.lfilter`.
 
 ### Filter design
 
@@ -73,7 +73,7 @@ settings = FilterSettings(
 dut = Filtering(settings=settings)
 
 x = np.random.randn(1000)
-y = dut.forward(x)                                    # floating-point filtering
+y = dut.forward_float(x)                                    # floating-point filtering
 coeffs = dut.get_coeffs()                             # FilterCoeffs(b=[...], a=[...])
 quant, error = dut.get_coeffs_quantized(bit_size=12)  # quantized coefficients and quantization error
 ```
@@ -100,7 +100,7 @@ Quantization of the coefficients (`get_coeffs_quantized`, signed):
 | `FIR`  | `bit_size - 1`    | `[-1, 1)`         |
 | `IIR`  | `bit_size - 2`    | `[-2, 2)`         |
 
-`filt_quantized()` replaces the stored coefficients by the quantized ones (except for the FIR allpass). Subsequent calls of `forward()` therefore use the quantized coefficients.
+`filt_quantized()` replaces the stored coefficients by the quantized ones (except for the FIR allpass). Subsequent calls of `forward_float()` therefore use the quantized coefficients.
 
 ### Coefficient export
 

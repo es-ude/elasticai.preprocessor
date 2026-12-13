@@ -71,7 +71,7 @@ class DataNormalization(PreprocessingModule[DataTransient, DataTransient]):
     def _list_normalization_methods(self) -> list:
         return [key for key in self.__list_norm_methods.keys()]
 
-    def forward(self, x: Any) -> Any:
+    def forward_float(self, x: Any) -> Any:
         if self._settings.method in self.__list_norm_methods.keys():
             return self.__list_norm_methods[self._settings.method](x)
         else:
@@ -79,7 +79,7 @@ class DataNormalization(PreprocessingModule[DataTransient, DataTransient]):
 
     def __call__(self, x: DataTransient) -> DataTransient:
         return DataTransient(
-            data=self.forward(x.data),
+            data=self.forward_float(x.data),
             sampling_rate=x.sampling_rate,
         )
 

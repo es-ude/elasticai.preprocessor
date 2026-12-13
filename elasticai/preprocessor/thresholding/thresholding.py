@@ -227,7 +227,7 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
         split_key = "_thr_"
         return [method.split(split_key)[-1] for method in dir(self) if split_key in method]
 
-    def forward(self, x: np.ndarray) -> np.ndarray:
+    def forward_float(self, x: np.ndarray) -> np.ndarray:
         used_method = self._settings.method.value
         if used_method not in self._get_methods():
             raise AttributeError(
@@ -240,7 +240,7 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
 
     def __call__(self, x: DataTransient) -> DataTransient:
         return DataTransient(
-            data=self.forward(x=x.data),
+            data=self.forward_float(x=x.data),
             sampling_rate=x.sampling_rate,
         )
 
@@ -250,7 +250,7 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
         :param pre_time:    Floating value with pre-time in the window before event is detected [s]
         :return:            Numpy array with thresholding value from applied method
         """
-        xthr = self.forward(x=xin)
+        xthr = self.forward_float(x=xin)
         pos = np.argwhere(xin >= xthr).flatten()
         pos_pre = int(self._settings.sampling_rate * pre_time)
         return np.array(self._get_values_non_incremented_change(pos)) - pos_pre

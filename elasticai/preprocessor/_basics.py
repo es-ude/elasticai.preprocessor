@@ -111,7 +111,7 @@ class PreprocessingModule(ABC, Generic[TIn, TOut]):
         ...
 
     @abstractmethod
-    def forward(self, x: np.ndarray) -> np.ndarray:
+    def forward_float(self, x: np.ndarray) -> np.ndarray:
         """Forward function for processing the input data stream to new output format
         :param x:   Numpy array with input data stream
         :return:    Numpy array with output data stream

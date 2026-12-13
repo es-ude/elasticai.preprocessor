@@ -186,7 +186,7 @@ def test_build_equal(
         do_quant=True,
     )
     threshold = Thresholding(settings)
-    checked_data = threshold.forward(data_in)
+    checked_data = threshold.forward_float(data_in)
 
     backup = cocotb_test_fixture.get_artifact_dir()
     with temporary_directory(backup) as tmpdir:

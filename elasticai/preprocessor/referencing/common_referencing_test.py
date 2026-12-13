@@ -132,34 +132,34 @@ class CommonReferencingTest(unittest.TestCase):
             )
 
     def test_forward_1d_one_channel_direct(self):
-        rslt = self.dut.forward(self.signal_flat)
+        rslt = self.dut.forward_float(self.signal_flat)
         assert rslt.shape == (self.num_samples,)
         np.testing.assert_almost_equal(rslt, np.zeros(self.num_samples), decimal=6)
 
     def test_forward_1d_one_channel(self):
-        rslt = self.dut.forward(self.signal_1d)
+        rslt = self.dut.forward_float(self.signal_1d)
         assert rslt.shape == self.signal_1d.shape
         np.testing.assert_array_equal(rslt, np.zeros_like(self.signal_1d))
 
     def test_forward_1d_more_channels(self):
-        rslt = self.dut.forward(self.signal_2d)
+        rslt = self.dut.forward_float(self.signal_2d)
         assert rslt.shape == self.signal_2d.shape
         np.testing.assert_allclose(rslt, self.signal_2d - np.mean(self.signal_2d, axis=0), atol=1e-12)
         np.testing.assert_allclose(rslt.mean(axis=0), np.zeros(self.num_samples), atol=1e-12)
 
     def test_forward_2d(self):
-        rslt = self.dut.forward(self.signal_3d)
+        rslt = self.dut.forward_float(self.signal_3d)
         assert rslt.shape == self.signal_3d.shape
         np.testing.assert_allclose(rslt, self.signal_3d - car_2d_expected(self.signal_3d), atol=1e-12)
 
     def test_forward_2d_default_kernel_raises(self):
         with self.assertRaises(ValueError):
-            make_dut(1).forward(self.signal_3d)
+            make_dut(1).forward_float(self.signal_3d)
 
     def test_call_matches_forward_and_keeps_sampling_rate(self):
         rslt = self.dut(DataTransient(data=self.signal_2d, sampling_rate=1000.0))
         assert rslt.sampling_rate == 1000.0
-        np.testing.assert_array_equal(rslt.data, self.dut.forward(self.signal_2d))
+        np.testing.assert_array_equal(rslt.data, self.dut.forward_float(self.signal_2d))
 
     def test_create_design_not_implemented(self):
         with self.assertRaises(NotImplementedError):

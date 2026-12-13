@@ -31,7 +31,7 @@ def calibrated_rescaler(
 
     dut = Rescaler(settings=settings)
     dut.train()
-    dut.forward(rng.integers(in_min // 4, in_max // 4 + 1, size=500))
+    dut.forward_float(rng.integers(in_min // 4, in_max // 4 + 1, size=500))
     return dut.eval()
 
 
@@ -71,7 +71,7 @@ def build_codesign_data(
 
     x = data.astype(dtype)
     expected = dut.forward_hw(x).astype(np.int64)
-    deviation = np.abs(expected - dut.forward(x).astype(np.int64))
+    deviation = np.abs(expected - dut.forward_float(x).astype(np.int64))
     assert deviation.max() <= (0 if dut._settings.scale_pow2 else 1)
 
     bitwidth_out = dut._settings.total_bits

@@ -323,7 +323,7 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
                 x = self._do_decimation_polyphase_order_two(x)
         return x
 
-    def forward(self, x: np.ndarray) -> np.ndarray:
+    def forward_float(self, x: np.ndarray) -> np.ndarray:
         match self._settings.method:
             case DownSamplingTargets.Simple:
                 return self._do_simple(x)
@@ -338,6 +338,6 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
 
     def __call__(self, x: DataTransient) -> DataTransient:
         return DataTransient(
-            data=self.forward(x.data),
+            data=self.forward_float(x.data),
             sampling_rate=self.sampling_rate_out,
         )

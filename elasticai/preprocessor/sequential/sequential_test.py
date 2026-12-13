@@ -28,11 +28,11 @@ class Amplifier(PreprocessingModule[DataTransient, DataTransient]):
 
     def __call__(self, x: DataTransient) -> DataTransient:
         return DataTransient(
-            data=self.forward(x=x.data),
+            data=self.forward_float(x=x.data),
             sampling_rate=x.sampling_rate,
         )
 
-    def forward(self, x: np.ndarray) -> np.ndarray:
+    def forward_float(self, x: np.ndarray) -> np.ndarray:
         return self._settings.gain * x
 
     def create_design(self, id: str, **settings: CreateSequentialSettings):
@@ -54,11 +54,11 @@ class Offset(PreprocessingModule[DataTransient, DataTransient]):
 
     def __call__(self, x: DataTransient) -> DataTransient:
         return DataTransient(
-            data=self.forward(x=x.data),
+            data=self.forward_float(x=x.data),
             sampling_rate=x.sampling_rate,
         )
 
-    def forward(self, x: np.ndarray) -> np.ndarray:
+    def forward_float(self, x: np.ndarray) -> np.ndarray:
         return self._settings.offset + x
 
     def create_design(self, id: str, **settings: CreateSequentialSettings):

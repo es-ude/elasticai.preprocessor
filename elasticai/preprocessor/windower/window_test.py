@@ -94,7 +94,7 @@ class TestWindowSequencer(TestCase):
     def test_window_sequence_match_full(self, data):
         num_trials, stimuli = data
         set0 = deepcopy(self.sets)
-        rslt = WindowSequencer(set0).forward(stimuli)
+        rslt = WindowSequencer(set0).forward_float(stimuli)
 
         assert rslt.shape == (int(num_trials), set0.window_length)
         for idx, sequence in enumerate(rslt):
@@ -111,7 +111,7 @@ class TestWindowSequencer(TestCase):
         set0: WindowSettings = deepcopy(self.sets)
         set0.method_window = WindowerTargets.Sequence
         num_trials = stimuli.size // set0.window_length
-        rslt = WindowSequencer(set0).forward(stimuli)
+        rslt = WindowSequencer(set0).forward_float(stimuli)
 
         assert rslt.shape == (num_trials, set0.window_length)
         for idx, sequence in enumerate(rslt):
@@ -135,7 +135,7 @@ class TestWindowSequencer(TestCase):
             constant_values=0,
         )
 
-        rslt = WindowSequencer(set0).forward(stimuli)
+        rslt = WindowSequencer(set0).forward_float(stimuli)
 
         assert rslt.shape == (
             num_samples,
@@ -161,7 +161,7 @@ class TestWindowSequencer(TestCase):
             constant_values=0,
         )
 
-        rslt = WindowSequencer(set0).forward(stimuli)
+        rslt = WindowSequencer(set0).forward_float(stimuli)
 
         expected_num_windows = len(range(0, len(padded_stimuli) - set0.window_length + 1, delta_steps))
 
@@ -190,7 +190,7 @@ class TestWindowSequencer(TestCase):
             constant_values=0,
         )
 
-        rslt = WindowSequencer(set0).forward(stimuli)
+        rslt = WindowSequencer(set0).forward_float(stimuli)
 
         expected_num_windows = len(range(0, len(padded_stimuli) - set0.window_length + 1, delta_steps))
 
@@ -210,7 +210,7 @@ class TestWindowSequencer(TestCase):
         set0: WindowSettings = deepcopy(self.sets)
         set0.method_window = WindowerTargets.Sliding
         set0.overlap_sec = 0.0
-        rslt = WindowSequencer(set0).forward(stimuli)
+        rslt = WindowSequencer(set0).forward_float(stimuli)
 
         assert rslt.shape == (num_trials, set0.window_length)
         for idx, sequence in enumerate(rslt):

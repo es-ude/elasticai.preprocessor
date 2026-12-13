@@ -55,7 +55,7 @@ def test_forward_unsupported_method() -> None:
     transformation = make_transformation()
     transformation._settings.method = "unknown"
     with pytest.raises(AttributeError):
-        transformation.forward(make_sine())
+        transformation.forward_float(make_sine())
 
 
 def test_fft_output_shape_and_freq() -> None:
@@ -89,7 +89,7 @@ def test_forward_matches_call(method: TransformationTargets) -> None:
     data = make_sine()
     transformation = make_transformation(method)
     np.testing.assert_array_equal(
-        transformation.forward(data),
+        transformation.forward_float(data),
         transformation(DataTransient(data=data, sampling_rate=FS)).data,
     )
 

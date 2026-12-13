@@ -31,7 +31,7 @@ Notes:
 | `DataNormalizationPeakMode.Min` (1)  | `abs(min(x))`     |
 | `DataNormalizationPeakMode.AbsMax` (2) | `max(abs(x))`   |
 
-The methods `Minmax` and `Zeroone` currently always use `AbsMax` and set `peak_mode` in the settings to `AbsMax` when `forward()` is called. All other methods do not use the peak value.
+The methods `Minmax` and `Zeroone` currently always use `AbsMax` and set `peak_mode` in the settings to `AbsMax` when `forward_float()` is called. All other methods do not use the peak value.
 
 ### Input shapes
 
@@ -76,7 +76,7 @@ settings = DataNormalizationSettings(
 dut = DataNormalization(settings=settings)
 
 x = np.random.randn(10, 500)       # 10 signals with 500 samples each
-y = dut.forward(x)                 # each row has zero mean and unit standard deviation
+y = dut.forward_float(x)                 # each row has zero mean and unit standard deviation
 ```
 An example for applying input data (top) and returning the filtered data (bottom):
 <p>
@@ -87,7 +87,7 @@ With `torch` tensors:
 ```python
 import torch
 
-y = dut.forward(torch.randn(10, 500))
+y = dut.forward_float(torch.randn(10, 500))
 ```
 
 Notes:

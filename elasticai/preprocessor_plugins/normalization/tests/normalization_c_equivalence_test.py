@@ -127,7 +127,7 @@ def test_generated_minmax_c_matches_python_frames(
     for input_values in frames:
         input_frame = np.array(input_values, dtype=numpy_dtype)
         with np.errstate(divide="ignore", invalid="ignore"):
-            expected = normalizer.forward(input_frame.astype(np.float32))
+            expected = normalizer.forward_float(input_frame.astype(np.float32))
         c_input = loader.ffi().new(f"{c_type}[]", input_frame.tolist())
         c_output = loader.ffi().new("float[]", len(input_frame))
 
@@ -179,7 +179,7 @@ def test_generated_zscore_c_matches_python_frames(
     for input_values in frames:
         input_frame = np.array(input_values, dtype=numpy_dtype)
         with np.errstate(divide="ignore", invalid="ignore"):
-            expected = normalizer.forward(input_frame.astype(np.float32))
+            expected = normalizer.forward_float(input_frame.astype(np.float32))
         c_input = loader.ffi().new(f"{c_type}[]", input_frame.tolist())
         c_output = loader.ffi().new("float[]", len(input_frame))
 

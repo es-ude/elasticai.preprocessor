@@ -95,7 +95,7 @@ def test_generated_thresholding_c_matches_python_frame(
         )
         loader.load()
 
-        expected_all = thresholder.forward(data).astype(numpy_dtype)
+        expected_all = thresholder.forward_float(data).astype(numpy_dtype)
         ffi = loader.ffi()
         out = ffi.new(f"{c_type}[1]")
         c_results = []
