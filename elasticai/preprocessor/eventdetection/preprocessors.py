@@ -73,12 +73,19 @@ class EventPreprocessor:
     def _sda_absolute(self, xin: np.ndarray) -> np.ndarray:
         return np.absolute(xin)
 
+    @staticmethod
+    def _widen_integers(xin: np.ndarray) -> np.ndarray:
+        """The products of the energy operators would overflow the input type"""
+        return xin.astype(np.int64) if xin.dtype.kind in "iu" else xin
+
     def _sda_neo(self, xin: np.ndarray) -> np.ndarray:
+        xin = self._widen_integers(xin)
         ksda0 = self._settings.window_size[0]
         x_neo0 = xin[ksda0:-ksda0] ** 2 - xin[: -2 * ksda0] * xin[2 * ksda0 :]
         return np.concatenate([x_neo0[:ksda0,], x_neo0, x_neo0[-ksda0:,]], axis=None)
 
     def _sda_mteo(self, xin: np.ndarray) -> np.ndarray:
+        xin = self._widen_integers(xin)
         x_mteo = np.zeros(shape=(len(self._settings.window_size), xin.size))
         for idx, ksda0 in enumerate(self._settings.window_size):
             x0 = np.power(xin[ksda0:-ksda0,], 2) - xin[: -2 * ksda0,] * xin[2 * ksda0 :,]
@@ -202,6 +209,7 @@ class EventPreprocessor:
                     path2save=path2save,
                     preprocessor_id=id,
                     define_path=".",
+                    window_size=self._settings.window_size[0],
                 )
             case _:
                 raise NotImplementedError(

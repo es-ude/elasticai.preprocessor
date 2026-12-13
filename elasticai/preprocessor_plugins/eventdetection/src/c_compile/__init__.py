@@ -10,3 +10,6 @@ from elasticai.preprocessor_plugins.eventdetection.src.c_compile.preprocessor im
 from elasticai.preprocessor_plugins.eventdetection.src.c_compile.preprocessor import (
     build_preprocessor_normal as build_preprocessor_normal,
 )
+from elasticai.preprocessor_plugins.eventdetection.src.c_compile.preprocessor import (
+    output_bits_neo as output_bits_neo,
+)

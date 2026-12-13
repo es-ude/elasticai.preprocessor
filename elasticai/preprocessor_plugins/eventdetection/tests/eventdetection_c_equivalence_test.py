@@ -13,6 +13,9 @@ from elasticai.preprocessor.eventdetection import (
     EventDetection,
     EventDetectionSettings,
     EventDetectionTargets,
+    EventPreprocessor,
+    EventPreprocessorSettings,
+    EventPreprocessorsTargets,
 )
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 
@@ -148,3 +151,57 @@ def test_generated_eventdetection_c_matches_python_frame(
         for index, (expected_value, c_value) in enumerate(zip(expected.tolist(), c_results, strict=True)):
             passed, reason = compare_values(expected_value, c_value)
             assert passed, f"index={index}: {reason}"
+
+
+@pytest.mark.simulation
+@pytest.mark.parametrize("window_size", [1, 3])
+@pytest.mark.parametrize(
+    "bitwidth,numpy_dtype,c_type,c_type_out",
+    [
+        pytest.param(8, np.int8, "signed char", "short", id="int8"),
+        pytest.param(16, np.int16, "short", "int", id="int16"),
+    ],
+)
+def test_generated_neo_c_matches_python(
+    tmp_path: Path,
+    window_size: int,
+    bitwidth: int,
+    numpy_dtype: type[np.generic],
+    c_type: str,
+    c_type_out: str,
+) -> None:
+    preprocessor = EventPreprocessor(
+        EventPreprocessorSettings(
+            method=EventPreprocessorsTargets.NEO,
+            sampling_rate=10e3,
+            window_size=[window_size],
+            f_filt=[150.0],
+        )
+    )
+    output_dir = tmp_path / "src"
+    preprocessor.create_design(id="0", target="mcu", bitwidth=bitwidth, path2save=output_dir, signed=True)
+
+    adapter = tmp_path / "adapter.h"
+    adapter.write_text(f"_Bool calc_neo_0({c_type} data, {c_type_out} *out);\n")
+    loader = CompileLoader(
+        headers=str(adapter),
+        sources=[str(output_dir / "preprocessing_neo_0.c")],
+        build_dir=str(tmp_path / "cffi-build"),
+        module_name=f"preprocessing_neo_{uuid4().hex}",
+    )
+    loader.load()
+
+    # full scale input: the result does not fit into the input type
+    limit = 2 ** (bitwidth - 1)
+    signal = np.random.default_rng(42).integers(-limit, limit, 32).astype(numpy_dtype)
+    signal[:3] = [-limit, -limit, limit - 1]
+    # the C design delays by k samples and has no values for the padded edges of Python
+    expected = preprocessor.forward_float(signal)[window_size:-window_size]
+
+    out = loader.ffi().new(f"{c_type_out} *")
+    c_results = []
+    for sample in signal.tolist():
+        if loader.get("calc_neo_0")(sample, out):
+            c_results.append(int(out[0]))
+
+    assert c_results == expected.tolist()
