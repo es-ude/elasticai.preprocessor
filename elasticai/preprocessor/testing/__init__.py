@@ -6,3 +6,6 @@ from .cocotb_pytest import eai_testbench as eai_testbench
 from .cocotb_runner import check_cocotb_test_result as check_cocotb_test_result
 from .cocotb_runner import run_cocotb_sim as run_cocotb_sim
 from .cocotb_runner import run_cocotb_sim_for_src_dir as run_cocotb_sim_for_src_dir
+from .sample_interface import apply_sample as apply_sample
+from .sample_interface import calc_sample as calc_sample
+from .sample_interface import start_sample_module as start_sample_module
