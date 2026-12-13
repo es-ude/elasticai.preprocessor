@@ -22,6 +22,12 @@ def build_test_signal(
     return [rng.randint(0, valrange - 1) for _ in range(num_samples)]
 
 
+async def drive_samples(dut, samples: list[int]) -> None:
+    for value in samples:
+        await FallingEdge(dut.CLK_SMP)
+        dut.DATA_IN.value = value
+
+
 @cocotb.test()
 @eai_testbench
 async def cic_access(dut, bitwidth: int, dec_rate: int, n_dec: int, sig_in: list[int], check: list[int]):
@@ -47,23 +53,23 @@ async def cic_access(dut, bitwidth: int, dec_rate: int, n_dec: int, sig_in: list
     await Timer(4 * period_clk, unit="ns")
     dut.EN.value = 1
 
+    # DATA_IN changes on the falling edge of CLK_SMP, which is shifted against CLK_SYS. Changing it together
+    # with the sampling edge is a race in the simulation: the sign extension arrives later than the data bits
+    samples = [int(value) % (1 << len(dut.DATA_IN)) for value in sig_in]
+    dut.DATA_IN.value = samples[0]
+    await Timer(period_clk / 2, unit="ns")
+
     # Apply data and test
     cocotb.start_soon(Clock(dut.CLK_SMP, period_smp, unit="ns").start())
+    cocotb.start_soon(drive_samples(dut, samples[1:]))
 
     data_out = list()
-    sample_idx = 0
-    for out_idx in range(len(check)):
-        n_feed = 1 if out_idx == 0 else dec_rate
-        for _ in range(n_feed):
-            dut.DATA_IN.value = int(sig_in[sample_idx])
-            sample_idx += 1
-            await RisingEdge(dut.CLK_SMP)
-
+    for _ in range(len(check)):
         await FallingEdge(dut.DEC_CLK)
         await Timer(period_clk, unit="ns")
         data_out.append(dut.DATA_OUT.value.to_unsigned())
 
-    ref = [c * gain_cic for c in check]
+    ref = [(c * gain_cic) % (1 << len(dut.DATA_OUT)) for c in check]
     if not data_out == ref:
         print(f"INP: ({len(sig_in)}) {sig_in}")
         print(f"OUT: ({len(data_out)}) {data_out}")
@@ -156,3 +162,34 @@ def test_build_equal(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, dec_
             params={"BITWIDTH": bitwidth, "DEC_RATE": dec_rate, "N_DEC": n_dec},
             defines={},
         )
+
+
+@pytest.mark.simulation
+@pytest.mark.parametrize("bitwidth", [8])
+@pytest.mark.parametrize("dec_rate", [2, 3])
+@pytest.mark.parametrize("n_dec", [2])
+def test_build_signed(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, dec_rate: int, n_dec: int):
+    dut = DownSampling(
+        DownSamplingSettings(
+            sampling_rate=1000.0, dsr=dec_rate, method=DownSamplingTargets.CIC, num_stages=n_dec
+        )
+    )
+    data_in = [value - 2 ** (bitwidth - 1) for value in build_test_signal(bitwidth, num_samples=30)]
+    data_checked = dut._do_cic(uin=np.asarray(data_in)).tolist()
+
+    backup = cocotb_test_fixture.get_artifact_dir()
+    with temporary_directory(backup) as tmpdir:
+        build_dir = tmpdir / "verilog"
+
+        dut.create_design(
+            target="fpga",
+            total_bitwidth=bitwidth,
+            id="2",
+            path2save=build_dir,
+        )
+
+        cocotb_test_fixture.write({"sig_in": data_in, "check": data_checked})
+        cocotb_test_fixture.set_top_module_name("CIC_2")
+        cocotb_test_fixture.clear_srcs()
+        cocotb_test_fixture.add_srcs_from_dir(path=build_dir, glob_pattern="*.v")
+        cocotb_test_fixture.run(params={}, defines={})

@@ -18,7 +18,7 @@ typedef struct {
     size_t  tap_len;
     void   *taps;
     void   *le_state;
-    void   *lep_state;
+    void   *lo_state;
 } DoPolyTwoTaps;
 
 #ifndef DEF_DOWNSAMPLING_POLY_ONE
@@ -60,7 +60,7 @@ bool calc_do_poly_one_ ## id(input_type data, input_type *out) { \
 bool calc_next_datum_do_poly_two_ ## id(input_type data, DoPolyTwoTaps *s) { \
     input_type *taps   = (input_type *) s->taps; \
     input_type *le_st  = (input_type *) s->le_state; \
-    input_type *lep_st = (input_type *) s->lep_state; \
+    input_type *lo_st  = (input_type *) s->lo_state; \
     taps[s->tap_pos++] = data; \
     if (s->tap_pos < s->tap_len) { return false; } \
     s->tap_pos = 0; \
@@ -68,18 +68,18 @@ bool calc_next_datum_do_poly_two_ ## id(input_type data, DoPolyTwoTaps *s) { \
     size_t pass = 0; \
     while (n > 1) { \
         input_type le  = le_st[pass]; \
-        input_type lep = lep_st[pass]; \
+        input_type lo  = lo_st[pass]; \
         size_t out_pos = 0; \
         for (size_t i = 0; i < n; i++) { \
             if (i % 2 == 0) { \
-                lep = le; \
                 le  = taps[i]; \
             } else { \
-                taps[out_pos++] = (input_type)(taps[i] + (input_type)2 * le + lep); \
+                taps[out_pos++] = (input_type)(taps[i] + (input_type)2 * le + lo); \
+                lo  = taps[i]; \
             } \
         } \
         le_st[pass]  = le; \
-        lep_st[pass] = lep; \
+        lo_st[pass]  = lo; \
         n >>= 1; \
         pass++; \
     } \
@@ -93,13 +93,13 @@ static DEF_DOWNSAMPLING_POLY_TWO(id, input_type) \
 bool calc_do_poly_two_ ## id(input_type data, input_type *out) { \
     static input_type do_taps[dsr]     = {0}; \
     static input_type do_le_state[dsr] = {0}; \
-    static input_type do_lep_state[dsr] = {0}; \
+    static input_type do_lo_state[dsr] = {0}; \
     static DoPolyTwoTaps s = { \
         .tap_pos   = 0, \
         .tap_len   = (size_t)(dsr), \
         .taps      = do_taps, \
         .le_state  = do_le_state, \
-        .lep_state = do_lep_state, \
+        .lo_state  = do_lo_state, \
     }; \
     if (calc_next_datum_do_poly_two_ ## id(data, &s)) { \
         *out = ((input_type *) s.taps)[0]; \
