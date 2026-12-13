@@ -209,10 +209,6 @@ class PreprocessingModule(ABC, Generic[TIn, TOut]):
         """Format of the input data if the settings of this module define it, otherwise None"""
         return None
 
-    def _design_format(self, target: str, total_bits: int, is_signed: bool) -> tuple[int | None, bool]:
-        """Format of the output of the hardware design for the given target (see `_output_format`)"""
-        return self._output_format(total_bits, is_signed)
-
     def _store_format(self, total_bits: int, is_signed: bool) -> None:
         """Remembering the input format of a quantized run for create_design. Fixed in eval mode."""
         stored = self._stored_format

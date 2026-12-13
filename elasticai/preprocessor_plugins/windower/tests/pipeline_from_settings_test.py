@@ -52,6 +52,9 @@ def _compile_and_run(
     )
 
     wl = settings.window.window_length
+    # CIC and polyphase grow the 32 bit input
+    gain_methods = (TargetsDownsamplingC.CIC, TargetsDownsamplingC.PolyOne, TargetsDownsamplingC.PolyTwo)
+    out_type = "int64_t" if settings.downsampling.method in gain_methods else "int32_t"
     main_c = tmp_path / "main.c"
     main_c.write_text(
         f"""\
@@ -62,7 +65,7 @@ def _compile_and_run(
 #include "pipeline_0.c"
 
 int main(void) {{
-    int32_t window[{wl}];
+    {out_type} window[{wl}];
     int windows_received = 0;
     for (int i = 0; i < {num_input_samples}; i++) {{
         int32_t sample = (int32_t)(i % 64 - 32);

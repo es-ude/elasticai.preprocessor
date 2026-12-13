@@ -1,3 +1,5 @@
+from .bits import output_bits_cic as output_bits_cic
+from .bits import output_bits_polyphase as output_bits_polyphase
 from .cic import build_downsampling_cic as build_downsampling_cic
 from .poly import build_downsampling_polyphase as build_downsampling_polyphase
 from .simple import build_downsampling_simple as build_downsampling_simple

@@ -11,8 +11,8 @@ from elasticai.preprocessor.downsampling import DownSampling, DownSamplingSettin
 pytestmark = pytest.mark.skipif(which("cc") is None, reason="requires a C compiler")
 
 INTEGER_CONFIGS = [
-    pytest.param(8, np.int8, "signed char", id="int8"),
-    pytest.param(32, np.int32, "signed int", id="int32"),
+    pytest.param(8, np.int8, "signed char", "short", id="int8"),
+    pytest.param(32, np.int32, "signed int", "long long", id="int32"),
 ]
 
 
@@ -31,12 +31,13 @@ def test_create_design_rejects_invalid_downsampling_ratio(tmp_path: Path) -> Non
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth,numpy_dtype,c_type", INTEGER_CONFIGS)
+@pytest.mark.parametrize("bitwidth,numpy_dtype,c_type,c_type_out", INTEGER_CONFIGS)
 def test_generated_cic_c_matches_python_frame(
     tmp_path: Path,
     bitwidth: int,
     numpy_dtype: type[np.generic],
     c_type: str,
+    c_type_out: str,
 ) -> None:
     num_stages = 3
     settings = DownSamplingSettings(
@@ -53,7 +54,7 @@ def test_generated_cic_c_matches_python_frame(
     )
 
     adapter = tmp_path / "adapter.h"
-    adapter.write_text(f"_Bool calc_cic_0({c_type} data, {c_type} *out);\n")
+    adapter.write_text(f"_Bool calc_cic_0({c_type} data, {c_type_out} *out);\n")
     loader = CompileLoader(
         headers=str(adapter),
         sources=[str(output_dir / "downsampling_cic_0.c")],
@@ -63,10 +64,10 @@ def test_generated_cic_c_matches_python_frame(
     loader.load()
 
     input_frame = np.array([10] * 16, dtype=numpy_dtype)
-    expected_float = downsampler._do_cic(input_frame.astype(float))
-    expected = np.array([int(v) for v in expected_float], dtype=numpy_dtype)
+    # the C design keeps the gain like the quantized Python model
+    expected = downsampler.forward_quant(input_frame, bitwidth, True)
 
-    out = loader.ffi().new(f"{c_type} *")
+    out = loader.ffi().new(f"{c_type_out} *")
     c_results = []
     for sample in input_frame.tolist():
         if loader.get("calc_cic_0")(sample, out):
@@ -78,12 +79,13 @@ def test_generated_cic_c_matches_python_frame(
 
 
 @pytest.mark.simulation
-@pytest.mark.parametrize("bitwidth,numpy_dtype,c_type", INTEGER_CONFIGS)
+@pytest.mark.parametrize("bitwidth,numpy_dtype,c_type,c_type_out", INTEGER_CONFIGS)
 def test_generated_cic_c_matches_python_sinewave(
     tmp_path: Path,
     bitwidth: int,
     numpy_dtype: type[np.generic],
     c_type: str,
+    c_type_out: str,
 ) -> None:
     num_stages = 3
     settings = DownSamplingSettings(
@@ -100,7 +102,7 @@ def test_generated_cic_c_matches_python_sinewave(
     )
 
     adapter = tmp_path / "adapter.h"
-    adapter.write_text(f"_Bool calc_cic_0({c_type} data, {c_type} *out);\n")
+    adapter.write_text(f"_Bool calc_cic_0({c_type} data, {c_type_out} *out);\n")
     loader = CompileLoader(
         headers=str(adapter),
         sources=[str(output_dir / "downsampling_cic_0.c")],
@@ -113,10 +115,10 @@ def test_generated_cic_c_matches_python_sinewave(
     t = np.arange(64) / settings.sampling_rate
     input_frame = (np.sin(2 * np.pi * 10 * t) * amplitude).astype(numpy_dtype)
 
-    expected_float = downsampler._do_cic(input_frame.astype(float))
-    expected = np.array([int(v) for v in expected_float], dtype=numpy_dtype)
+    # the C design keeps the gain like the quantized Python model
+    expected = downsampler.forward_quant(input_frame, bitwidth, True)
 
-    out = loader.ffi().new(f"{c_type} *")
+    out = loader.ffi().new(f"{c_type_out} *")
     c_results = []
     for sample in input_frame.tolist():
         if loader.get("calc_cic_0")(sample, out):

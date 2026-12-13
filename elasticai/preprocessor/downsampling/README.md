@@ -24,7 +24,8 @@ Details:
   - Acts as a moving-average filter combined with decimation, so it reduces noise and aliasing compared to pure subsampling.
 - **CIC**
   - The input samples are rounded to integers before filtering (integer arithmetic as in the hardware implementation).
-  - The output of `forward_float()` is normalized by the filter gain `dsr ** num_stages`.
+  - The output of `forward_float()` is normalized by the filter gain `dsr ** num_stages`. The quantized path and the
+    C and Verilog designs keep the gain.
 - **Polyphase**
   - Each stage halves the sampling rate. The stage kernel is `[1, 2, 1]` (second order, used by `forward_float()`) or `[1, 1]` (first order).
   - The output is **not normalized**. The amplitude is scaled by the DC gain of the filter (4 per stage for second order, 2 per stage for first order).
@@ -107,7 +108,9 @@ Requirements and behaviour:
 
 - `dsr >= 1` and `num_stages >= 1` are required.
 - `total_bitwidth` must be between 2 and 32. It is the bit width of the data stream at the block.
-- `is_signed` is only used for the C designs. `frac_bitwidth` is not used.
+- `is_signed` defines the input data type of the C designs. `frac_bitwidth` is not used.
+- The C designs of `CIC` and `Polyphase` grow like the Verilog designs: the output is signed, keeps the gain (no
+  division by `dsr**num_stages`) and uses the next larger C type (up to `int64_t`).
 - The `CIC` and `Polyphase` Verilog designs compute signed. `DATA_IN` has `total_bitwidth + 1` bits: unsigned
   signals are filled with 0 by Verilog, signed data needs the copied sign bit (or a `signed` signal). The signed
   output is one bit wider too.

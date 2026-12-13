@@ -6,6 +6,7 @@ from shutil import copyfile
 import numpy as np
 
 from elasticai.preprocessor.translation.ir2c import get_embedded_datatype
+from elasticai.preprocessor_plugins.datarate.src.c_compile import output_bits_cic, output_bits_polyphase
 
 from .pipeline_settings import (
     SettingsPipeline,
@@ -57,19 +58,19 @@ _FILTER_TABLE: dict[TargetsFilterC, tuple[str | None, str | None, Callable[..., 
 }
 
 
-def _poly1_macro(id: str, dtype: str, d: SettingsPipelineDownsampling) -> str:
-    return f"DEF_DOWNSAMPLING_POLY_ONE_IMPL({id}, {dtype}, {d.ratio})"
+def _poly1_macro(id: str, dtype: str, out_dtype: str, d: SettingsPipelineDownsampling) -> str:
+    return f"DEF_DOWNSAMPLING_POLY_ONE_IMPL({id}, {dtype}, {out_dtype}, {d.ratio})"
 
 
-def _poly2_macro(id: str, dtype: str, d: SettingsPipelineDownsampling) -> str:
-    return f"DEF_DOWNSAMPLING_POLY_TWO_IMPL({id}, {dtype}, {d.ratio})"
+def _poly2_macro(id: str, dtype: str, out_dtype: str, d: SettingsPipelineDownsampling) -> str:
+    return f"DEF_DOWNSAMPLING_POLY_TWO_IMPL({id}, {dtype}, {out_dtype}, {d.ratio})"
 
 
-def _cic_macro(id: str, dtype: str, d: SettingsPipelineDownsampling) -> str:
-    return f"DEF_DOWNSAMPLING_CIC_IMPL({id}, {dtype}, {d.cic_stages}, {d.ratio})"
+def _cic_macro(id: str, dtype: str, out_dtype: str, d: SettingsPipelineDownsampling) -> str:
+    return f"DEF_DOWNSAMPLING_CIC_IMPL({id}, {dtype}, {out_dtype}, {d.cic_stages}, {d.ratio})"
 
 
-def _simple_macro(id: str, dtype: str, d: SettingsPipelineDownsampling) -> str:
+def _simple_macro(id: str, dtype: str, out_dtype: str, d: SettingsPipelineDownsampling) -> str:
     return f"DEF_NEW_DO_SIMPLE_TAP_IMPL({id}, {dtype}, {d.ratio})"
 
 
@@ -103,6 +104,8 @@ def build_pipeline(
     path2save.mkdir(parents=True, exist_ok=True)
     module_id = pipeline_id.lower()
     dtype = get_embedded_datatype(settings.bitwidth, settings.signed)
+    # CIC and polyphase keep their gain, their output (and the window) is signed and wider
+    out_dtype = _decimation_output_type(settings, dtype)
     ts = datetime.now().strftime("%m/%d/%Y, %H:%M:%S")
     wl = settings.window.window_length
     nshift = wl - settings.window.overlap_length
@@ -134,11 +137,11 @@ def build_pipeline(
     if filt_macro_fn:
         stage_macros.append(filt_macro_fn(module_id, dtype, settings.filter))
     if deci_macro_fn:
-        stage_macros.append(deci_macro_fn(module_id, dtype, settings.downsampling))
-    stage_macros.append(f"DEF_WINDOWER_SLIDING_IMPL({module_id}, {dtype}, {wl}, {nshift})")
+        stage_macros.append(deci_macro_fn(module_id, dtype, out_dtype, settings.downsampling))
+    stage_macros.append(f"DEF_WINDOWER_SLIDING_IMPL({module_id}, {out_dtype}, {wl}, {nshift})")
 
     # --- build wrapper function body ---
-    wrapper_lines: list[str] = [f"bool calc_pipeline_{module_id}({dtype} data, {dtype} *out) {{"]
+    wrapper_lines: list[str] = [f"bool calc_pipeline_{module_id}({dtype} data, {out_dtype} *out) {{"]
     current = "data"
     if filt_fn_base:
         wrapper_lines += [
@@ -148,7 +151,7 @@ def build_pipeline(
         current = "filt_out"
     if deci_fn_base:
         wrapper_lines += [
-            f"    {dtype} down_out;",
+            f"    {out_dtype} down_out;",
             f"    if (!{deci_fn_base}_{module_id}({current}, &down_out)) {{ return false; }}",
         ]
         current = "down_out"
@@ -164,7 +167,7 @@ def build_pipeline(
         f"// --- Generated pipeline: {filter_desc} → {deci_desc} → windower({wind_desc})\n"
         f"// Copyright @ UDE-IES\n"
         f"// Code generated on: {ts}\n"
-        f"// ID = {module_id}, type = {dtype}"
+        f"// ID = {module_id}, type = {dtype}, output = {out_dtype}"
     )
 
     # --- write pipeline_{id}.h ---
@@ -173,7 +176,7 @@ def build_pipeline(
         f"{header_comment}\n"
         f"#include <stdbool.h>\n"
         f"#include <stdint.h>\n"
-        f"bool calc_pipeline_{module_id}({dtype} data, {dtype} *out);\n"
+        f"bool calc_pipeline_{module_id}({dtype} data, {out_dtype} *out);\n"
     )
 
     # --- write pipeline_{id}.c ---
@@ -184,6 +187,18 @@ def build_pipeline(
         f"\n" + "\n".join(stage_macros) + "\n"
         "\n" + "\n".join(wrapper_lines) + "\n"
     )
+
+
+def _decimation_output_type(settings: SettingsPipeline, input_type: str) -> str:
+    d = settings.downsampling
+    match d.method:
+        case TargetsDownsamplingC.CIC:
+            bits = output_bits_cic(settings.bitwidth, d.ratio, d.cic_stages)
+        case TargetsDownsamplingC.PolyOne | TargetsDownsamplingC.PolyTwo:
+            bits = output_bits_polyphase(settings.bitwidth, d.ratio)
+        case _:
+            return input_type
+    return get_embedded_datatype(bits, signed=True)
 
 
 def _validate_pipeline_settings(settings: SettingsPipeline) -> None:
