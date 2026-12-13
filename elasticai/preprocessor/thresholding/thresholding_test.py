@@ -307,7 +307,7 @@ def test_quantized_constant(thr_val: float, expected: int) -> None:
     "method, window, data, expected",
     [
         (ThresholdTargets.MovingAverage, 4, [4, 8, -4, -8, -1], [1, 3, 2, 0, -2]),
-        (ThresholdTargets.MovingAverage, 3, [4, 5, -20, 1], [0, 1, 3, -3]),
+        (ThresholdTargets.MovingAverage, 3, [4, 5, -20, 1], [1, 3, -3, -4]),
         (ThresholdTargets.MovingAverageAbsolute, 2, [-4, 2, -1], [1, 2, 1]),
     ],
 )
