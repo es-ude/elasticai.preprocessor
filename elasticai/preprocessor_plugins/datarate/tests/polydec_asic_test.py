@@ -24,7 +24,7 @@ def build_test_signal(bitwidth: int, frac: int = 0, num_periods: int = 2, n_samp
 FIXED_SIG_IN = [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3]
 FIXED_CHECK = {
     1: [1, 5, 1, 5, 1, 5],  # y_k = x[2k+1] + x[2k]
-    2: [1, 7, 3, 7, 3, 7],  # y_k = x[2k+1] + 2*x[2k] + x[2k-2]
+    2: [1, 8, 4, 8, 4, 8],  # y_k = x[2k+1] + 2*x[2k] + x[2k-1]
 }
 
 
@@ -53,7 +53,7 @@ async def polyphase_access(dut, bitwidth: int, poly_order: int, sig_in: list[int
 
     data_out = list()
     for val in sig_in:
-        dut.DATA_IN.value = int(val)
+        dut.DATA_IN.value = int(val) % (1 << len(dut.DATA_IN))
         await RisingEdge(dut.CLK_HGH)
         if dut.CLK_LOW.value:
             data_out.append(dut.DATA_OUT.value.to_unsigned())
@@ -63,6 +63,7 @@ async def polyphase_access(dut, bitwidth: int, poly_order: int, sig_in: list[int
     data_out.append(dut.DATA_OUT.value.to_unsigned())
     await FallingEdge(dut.CLK_LOW)
 
+    check = [int(value) % (1 << len(dut.DATA_OUT)) for value in check]
     if not data_out[1:] == check:
         print(f"INP: ({len(sig_in)}) {sig_in}")
         print(f"OUT: ({len(data_out)}) {data_out}")
@@ -221,3 +222,36 @@ def test_build_equal_second_order(cocotb_test_fixture: CocotbTestFixture, bitwid
             params={},
             defines={},
         )
+
+
+@pytest.mark.simulation
+@pytest.mark.parametrize("bitwidth, poly_order", [(3, 1), (3, 2)])
+def test_build_signed(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, poly_order: int):
+    dut = DownSampling(
+        DownSamplingSettings(
+            sampling_rate=1000.0, dsr=2, method=DownSamplingTargets.Polyphase, num_stages=poly_order
+        )
+    )
+    data_in = [3, -1, -4, 2, 0, -3, 1, 3, -2, -2, 3, -4]
+    if poly_order == 1:
+        data_checked = dut._do_decimation_polyphase_order_one(uin=np.asarray(data_in)).tolist()
+    else:
+        data_checked = dut._do_decimation_polyphase_order_two(uin=np.asarray(data_in)).tolist()
+
+    backup = cocotb_test_fixture.get_artifact_dir()
+    with temporary_directory(backup) as tmpdir:
+        build_dir = tmpdir / "verilog"
+
+        load_and_plugin(
+            type="polydec_asic",
+            id="0",
+            params={"BITWIDTH": bitwidth, "POLY_ORDER": poly_order},
+            packages=["datarate"],
+            path2save=build_dir,
+        )
+
+        cocotb_test_fixture.write({"sig_in": data_in, "check": data_checked})
+        cocotb_test_fixture.set_top_module_name("POLYDEC_ASIC_0")
+        cocotb_test_fixture.clear_srcs()
+        cocotb_test_fixture.add_srcs_from_dir(path=build_dir, glob_pattern="*.v")
+        cocotb_test_fixture.run(params={}, defines={})

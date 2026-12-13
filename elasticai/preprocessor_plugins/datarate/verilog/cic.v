@@ -3,10 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     08.06.2022 18:22:50
+// Last Change:     13.12.2026, 10:12:00
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Cascaded Integrator Comb Filter for Data Rate Decimation of input streaming data
 // Target Devices:  ASIC / FPGA
-// Tool Versions:   1v0
+// Tool Versions:   1v1
 // Processing:      Data applied on posedge clk
 // Dependencies:    (DEC < 128), Delta Bitwidth Gain = N_DEC * log2(N_DEC)
 //
@@ -15,6 +16,8 @@
 // Parameters:      BITWIDTH --> Bitwidth of input data
 //                  DEC_RATE --> Decimation rate
 //                  N_DEC --> Order of the integrator stage
+//                  DATA_IN has one additional bit and is signed: connect {1'b0, data} for unsigned
+//                  data (Verilog does this for unsigned signals) and copy the sign bit for signed data
 // Information:     https://www.dsprelated.com/showarticle/1337.php
 //////////////////////////////////////////////////////////////////////////////////
 
@@ -28,19 +31,20 @@ module FILTER_CIC#(
     input wire                              CLK_SMP,
     input wire               				RSTN,
     input wire                              EN,
-    input wire [BITWIDTH-'d1:0]                         DATA_IN,
-    output wire [BITWIDTH+N_DEC*$clog2(DEC_RATE)-'d1:0] DATA_OUT,
+    input wire signed [BITWIDTH:0]                    DATA_IN,
+    output wire signed [BITWIDTH+N_DEC*$clog2(DEC_RATE):0] DATA_OUT,
     output wire 			 				DEC_CLK
 );
 
     localparam BIT_OVR = N_DEC*$clog2(DEC_RATE);
 
-    reg [BIT_OVR+BITWIDTH-'d1:0] dhigh [N_DEC-'d1:0];
-    reg [BIT_OVR+BITWIDTH-'d1:0] dlow [N_DEC-'d1:0];
-    reg [BIT_OVR+BITWIDTH-'d1:0] dout;
+    reg [BIT_OVR+BITWIDTH:0] dhigh [N_DEC-'d1:0];
+    reg [BIT_OVR+BITWIDTH:0] dlow [N_DEC-'d1:0];
+    reg [BIT_OVR+BITWIDTH:0] dout;
 
-    wire [BIT_OVR+BITWIDTH-'d1:0] integ_chain [N_DEC:0];
-    assign integ_chain[0] = DATA_IN;
+    wire [BIT_OVR+BITWIDTH:0] integ_chain [N_DEC:0];
+    // sign extension to the internal width
+    assign integ_chain[0] = {{BIT_OVR{DATA_IN[BITWIDTH]}}, DATA_IN};
     genvar gi;
     generate
         for (gi = 0; gi < N_DEC; gi = gi + 1) begin: integ_stage
@@ -48,7 +52,7 @@ module FILTER_CIC#(
         end
     endgenerate
 
-    wire [BIT_OVR+BITWIDTH-'d1:0] comb_chain [N_DEC:0];
+    wire [BIT_OVR+BITWIDTH:0] comb_chain [N_DEC:0];
     assign comb_chain[0] = dhigh[N_DEC-'d1];
     genvar gc;
     generate
