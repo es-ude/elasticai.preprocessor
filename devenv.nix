@@ -25,7 +25,6 @@ in {
     fi
   '';
 
-
   languages = {
     c = {
       enable = false;

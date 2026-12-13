@@ -12,6 +12,7 @@ from elasticai.preprocessor.translation.ir2c import (
     replace_variables_with_parameters,
 )
 from elasticai.preprocessor.windower.window import WindowSettings
+from elasticai.preprocessor_plugins.eventdetection.src.c_compile import output_bits_neo
 
 _CREATOR_PLUGINS = Path(__file__).parents[3]
 _EVENTDETECTION_C = _CREATOR_PLUGINS / "eventdetection" / "c"
@@ -19,7 +20,7 @@ _THRESHOLDING_C = _CREATOR_PLUGINS / "thresholding" / "c"
 _WINDOWER_C_DIR = _CREATOR_PLUGINS / "windower" / "c"
 
 
-# (template_file, c_function_base_name, macro_renderer(uid, dtype), has_output_delay)
+# (template_file, c_function_base_name, macro_renderer(uid, dtype, preprocessed_type), has_output_delay)
 # has_output_delay=True: preprocessing outputs the result for the PREVIOUS sample
 # (i.e. neo[k-1] when receiving signal[k]).  The wrapper must then store signal[k-1]
 # in output_buf instead of signal[k] so that detect_buf and output_buf stay in sync.
@@ -27,19 +28,20 @@ _PREPROCESSING_TABLE: dict[EventPreprocessorsTargets, tuple[str, str, Callable[.
     EventPreprocessorsTargets.Normal: (
         "preprocessing_normal_template.h",
         "calc_preprocessing_normal",
-        lambda uid, dtype: f"DEF_NEW_PREPROCESSING_NORMMAL_IMPL({uid}, {dtype})",
+        lambda uid, dtype, ptype: f"DEF_NEW_PREPROCESSING_NORMMAL_IMPL({uid}, {dtype})",
         False,
     ),
     EventPreprocessorsTargets.Absolute: (
         "preprocessing_abs_template.h",
         "calc_preprocessing_abs",
-        lambda uid, dtype: f"DEF_NEW_PREPROCESSING_ABS_IMPL({uid}, {dtype})",
+        lambda uid, dtype, ptype: f"DEF_NEW_PREPROCESSING_ABS_IMPL({uid}, {dtype})",
         False,
     ),
     EventPreprocessorsTargets.NEO: (
         "preprocessing_neo_template.h",
         "calc_neo",
-        lambda uid, dtype: f"DEF_NEW_PREPROCESSING_NEO_IMPL({uid}, {dtype})",
+        # k=1 like the preprocessor of WindowSequencer
+        lambda uid, dtype, ptype: f"DEF_NEW_PREPROCESSING_NEO_IMPL({uid}, {dtype}, {ptype}, 1)",
         True,  # outputs neo[k-1] at step k; use prev_data in output_buf
     ),
 }
@@ -299,6 +301,10 @@ def build_windower_event_pipeline(
     ts = datetime.now().strftime("%m/%d/%Y, %H:%M:%S")
     wl = settings.window_length
     pre = int(settings.pre_time * settings.sampling_rate)
+    # type of the preprocessed signal and its threshold, NEO needs more bits than the input
+    ptype = dtype
+    if settings.method_input == EventPreprocessorsTargets.NEO:
+        ptype = get_embedded_datatype(output_bits_neo(bitwidth, signed), signed=True)
 
     preproc_tmpl, preproc_fn, preproc_macro_fn, preproc_has_delay = _PREPROCESSING_TABLE[
         settings.method_input
@@ -324,8 +330,8 @@ def build_windower_event_pipeline(
 
     stage_macros = "\n".join(
         [
-            preproc_macro_fn(uid, dtype),
-            thr_macro_fn(uid, dtype, settings),
+            preproc_macro_fn(uid, dtype, ptype),
+            thr_macro_fn(uid, ptype, settings),
         ]
     )
 
@@ -350,16 +356,16 @@ def build_windower_event_pipeline(
 
     wrapper_lines = [
         f"bool calc_windower_event_pipeline_{mid}({dtype} data, {dtype} *out) {{",
-        f"    {dtype} preprocessed;",
+        f"    {ptype} preprocessed;",
     ]
     if prev_decl:
         # Must be declared before early_ret uses it
         wrapper_lines.append(prev_decl)
     wrapper_lines += [
         early_ret,
-        f"    {dtype} threshold;",
+        f"    {ptype} threshold;",
         f"    {thr_fn}_{mid}(preprocessed, &threshold);",
-        f"    static {dtype} detect_buf[{wl}];",
+        f"    static {ptype} detect_buf[{wl}];",
         f"    static {dtype} output_buf[{wl}];",
         "    static uint16_t count = 0;",
         "    static bool is_event = false;",

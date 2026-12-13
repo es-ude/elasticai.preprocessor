@@ -5,28 +5,27 @@
 #include <stdint.h>
 
 #ifndef DEF_NEW_PREPROCESSING_NEO_IMPL
-    #define DEF_NEW_PREPROCESSING_NEO_IMPL(id, input_type) \
-        bool calc_neo_ ## id(input_type data, input_type *out) { \
-            static input_type taps[3] = {0}; \
-            static int8_t count = 0; \
-            if (count < 3) { \
-                taps[0] = taps[1]; \
-                taps[1] = taps[2]; \
-                taps[2] = data; \
+    // k-NEO: y[n] = x[n]^2 - x[n-k] * x[n+k], the output is delayed by k samples.
+    // output_type has to be signed and twice as wide as the input.
+    #define DEF_NEW_PREPROCESSING_NEO_IMPL(id, input_type, output_type, dk) \
+        bool calc_neo_ ## id(input_type data, output_type *out) { \
+            static input_type taps[2 * (dk) + 1] = {0}; \
+            static uint16_t count = 0; \
+            for (uint16_t i = 0; i < 2 * (dk); i++) taps[i] = taps[i + 1]; \
+            taps[2 * (dk)] = data; \
+            if (count < 2 * (dk)) { \
                 count++; \
                 return false; \
             } \
-            taps[0] = taps[1]; \
-            taps[1] = taps[2]; \
-            taps[2] = data; \
-            *out = taps[1] * taps[1] - taps[0] * taps[2]; \
+            *out = (output_type)taps[dk] * (output_type)taps[dk] \
+                 - (output_type)taps[0] * (output_type)taps[2 * (dk)]; \
             return true; \
         }
 #endif
 
 #ifndef DEF_NEW_PREPROCESSING_NEO_PROTO
-    #define DEF_NEW_PREPROCESSING_NEO_PROTO(id, input_type) \
-        bool calc_neo_ ## id(input_type data, input_type *out); 
+    #define DEF_NEW_PREPROCESSING_NEO_PROTO(id, input_type, output_type) \
+        bool calc_neo_ ## id(input_type data, output_type *out);
 #endif
 
 #endif//PREPROCESSING_NEO_TEMPLATE_H
