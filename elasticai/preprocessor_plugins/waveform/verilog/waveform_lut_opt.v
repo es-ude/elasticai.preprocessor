@@ -3,11 +3,11 @@
 // Engineer:        AE
 //
 // Create Date: 	21.10.2024 12:38:44
-// Last Change:     12.12.2026, 17:16:57
+// Last Change:     13.12.2026, 17:25:00
 // Copied on: 	    §{date_copy_created}
 // Module Name:     LUT Generator for Storing/Calling Optimized (Quarter) Waveforms
 // Target Devices:  ASIC, FPGA
-// Tool Versions:   1v2
+// Tool Versions:   1v3
 // Description:     Digital Direct Syntheziser with Analog Signal Waveforms (§{LUTWIDTH} x §{BITWIDTH} bit)
 //                  LUT_DATA and LUT_DATA_EXT must be sorted in reversed way
 // Dependencies:    None
@@ -80,7 +80,7 @@ module LUT_WAVEFORM_OPT#(
         assign inc_cnt_pos = (cnt_wait == WAIT_CYC-1);
     `else
         reg trgg_cnt_dly;
-        always@(posedge CLK_SYS or negedge RSTN) begin
+        always@(posedge CLK_SYS) begin
             trgg_cnt_dly <= (!RSTN) ? 1'b0 : TRGG_CNT;
         end
         assign inc_cnt_pos = !trgg_cnt_dly && TRGG_CNT;
