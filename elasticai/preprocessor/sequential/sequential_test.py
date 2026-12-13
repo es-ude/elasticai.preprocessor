@@ -312,12 +312,9 @@ def test_sequential_create_design_needs_a_quantized_run(tmp_path: Path) -> None:
         )
 
 
-@pytest.mark.parametrize(
-    "target, expected",
-    [(BuildPlatformTargets.FPGA, (13, True)), (BuildPlatformTargets.MCU, (8, False))],
-)
+@pytest.mark.parametrize("target", [BuildPlatformTargets.FPGA, BuildPlatformTargets.MCU])
 def test_sequential_create_design_uses_format_of_last_run(
-    tmp_path: Path, target: BuildPlatformTargets, expected: tuple
+    tmp_path: Path, target: BuildPlatformTargets
 ) -> None:
     cic = DownSampling(
         DownSamplingSettings(method=DownSamplingTargets.CIC, sampling_rate=1e3, num_stages=2, dsr=4)
@@ -326,4 +323,4 @@ def test_sequential_create_design_uses_format_of_last_run(
     pipeline = PreprocessingSequential(cic, recorder)
     pipeline(np.arange(16), 1e3, total_bits=8, is_signed=False)
     pipeline.create_design(settings=CreateSequentialSettings(target=target, path2build=tmp_path))
-    assert recorder.built == expected
+    assert recorder.built == (13, True)

@@ -10,6 +10,8 @@ from elasticai.preprocessor.translation.ir2c import (
     replace_variables_with_parameters,
 )
 
+from .bits import output_bits_polyphase
+
 
 def build_downsampling_polyphase(
     downsampling_ratio: int,
@@ -25,7 +27,8 @@ def build_downsampling_polyphase(
         downsampling_ratio: Decimation factor (SR_out = SR_in / downsampling_ratio)
         take_first_order:   true: order_one; false: order_two
         bitwidth:           Bit width of each sample
-        signed:             Whether values are signed
+        signed:             Whether the input values are signed. The output is signed, keeps the gain and is
+                            wider than the input (see `output_bits_polyphase`)
         path2save:          Directory to write the generated .h / .c files into
         downsampling_id:    ID appended to function names
         define_path:        Include path written into the generated #include line
@@ -43,6 +46,9 @@ def build_downsampling_polyphase(
         "template_name": "downsampling_poly_template.h",
         "device_id": module_id.upper(),
         "data_type": get_embedded_datatype(bitwidth, signed),
+        "output_type": get_embedded_datatype(
+            output_bits_polyphase(bitwidth, downsampling_ratio), signed=True
+        ),
         "downsampling_ratio": str(downsampling_ratio),
     }
     if take_first_order:
@@ -76,7 +82,7 @@ def _generate_downsampling_poly_one_template() -> dict[str, list[str]]:
         "// Code generated on: {$datetime_created}",
         "// Params: ID = {$device_id}, type = {$data_type}, dsr = {$downsampling_ratio}",
         '#include "{$path2include}/{$template_name}"',
-        "DEF_DOWNSAMPLING_POLY_ONE_PROTO({$device_id}, {$data_type})",
+        "DEF_DOWNSAMPLING_POLY_ONE_PROTO({$device_id}, {$data_type}, {$output_type})",
     ]
     implementation_template = [
         "// --- Generating do_poly_one",
@@ -84,7 +90,7 @@ def _generate_downsampling_poly_one_template() -> dict[str, list[str]]:
         "// Code generated on: {$datetime_created}",
         "// Params: ID = {$device_id}, type = {$data_type}, dsr = {$downsampling_ratio}",
         '#include "{$path2include}/{$template_name}"',
-        "DEF_DOWNSAMPLING_POLY_ONE_IMPL({$device_id}, {$data_type}, {$downsampling_ratio})",
+        "DEF_DOWNSAMPLING_POLY_ONE_IMPL({$device_id}, {$data_type}, {$output_type}, {$downsampling_ratio})",
     ]
     return {"head": header_template, "func": implementation_template}
 
@@ -96,7 +102,7 @@ def _generate_downsampling_poly_two_template() -> dict[str, list[str]]:
         "// Code generated on: {$datetime_created}",
         "// Params: ID = {$device_id}, type = {$data_type}, dsr = {$downsampling_ratio}",
         '#include "{$path2include}/{$template_name}"',
-        "DEF_DOWNSAMPLING_POLY_TWO_PROTO({$device_id}, {$data_type})",
+        "DEF_DOWNSAMPLING_POLY_TWO_PROTO({$device_id}, {$data_type}, {$output_type})",
     ]
     implementation_template = [
         "// --- Generating do_poly_two",
@@ -104,6 +110,6 @@ def _generate_downsampling_poly_two_template() -> dict[str, list[str]]:
         "// Code generated on: {$datetime_created}",
         "// Params: ID = {$device_id}, type = {$data_type}, dsr = {$downsampling_ratio}",
         '#include "{$path2include}/{$template_name}"',
-        "DEF_DOWNSAMPLING_POLY_TWO_IMPL({$device_id}, {$data_type}, {$downsampling_ratio})",
+        "DEF_DOWNSAMPLING_POLY_TWO_IMPL({$device_id}, {$data_type}, {$output_type}, {$downsampling_ratio})",
     ]
     return {"head": header_template, "func": implementation_template}

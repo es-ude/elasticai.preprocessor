@@ -152,7 +152,7 @@ class PreprocessingSequential:
                 is_signed=is_signed,
             )
             # the next module gets the output format of this one (None: the format is kept)
-            bits, signed = module._design_format(settings.target.value, total_bits, is_signed)
+            bits, signed = module._output_format(total_bits, is_signed)
             if bits is not None:
                 total_bits, is_signed = bits, signed
 

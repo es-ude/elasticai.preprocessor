@@ -352,27 +352,20 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
                 raise AttributeError
 
     def _output_format(self, total_bits: int, is_signed: bool) -> tuple[int | None, bool]:
-        """CIC and polyphase grow like the Verilog designs (one additional input bit, signed output),
+        """CIC and polyphase grow in the C and Verilog designs (one additional input bit, signed output),
         the other methods keep the format
         """
         match self._settings.method:
             case DownSamplingTargets.CIC:
                 return self._bits_cic(total_bits), True
             case DownSamplingTargets.Polyphase:
-                # one additional input bit and a gain of 4 per decimation stage (second order)
-                return total_bits + 1 + 2 * (self._settings.dsr.bit_length() - 1), True
+                return c_compile.output_bits_polyphase(total_bits, self._settings.dsr), True
             case _:
                 return total_bits, is_signed
 
-    def _design_format(self, target: str, total_bits: int, is_signed: bool) -> tuple[int | None, bool]:
-        """The C designs keep the data type, only the Verilog designs grow"""
-        if target in ("mcu", "pc"):
-            return total_bits, is_signed
-        return self._output_format(total_bits, is_signed)
-
     def _bits_cic(self, total_bits: int) -> int:
         """One additional input bit and N_DEC * clog2(DEC_RATE) bits for the gain"""
-        return total_bits + 1 + self._settings.num_stages * (self._settings.dsr - 1).bit_length()
+        return c_compile.output_bits_cic(total_bits, self._settings.dsr, self._settings.num_stages)
 
     def _do_simple_hw(self, codes: np.ndarray) -> np.ndarray:
         """Bit-exact model of DOWNSAMPLER_MEAN (signed arithmetic): a power of two shifts (rounds down),
