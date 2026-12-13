@@ -1,12 +1,15 @@
 import cocotb
 import numpy as np
 import pytest
-from cocotb.clock import Clock
-from cocotb.triggers import FallingEdge, RisingEdge, Timer
 
 from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.downsampling import DownSampling, DownSamplingSettings, DownSamplingTargets
-from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
+from elasticai.preprocessor.testing import (
+    CocotbTestFixture,
+    apply_sample,
+    eai_testbench,
+    start_sample_module,
+)
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 from elasticai.preprocessor_plugins.datarate.utils import load_and_plugin
 
@@ -31,51 +34,18 @@ FIXED_CHECK = {
 @cocotb.test()
 @eai_testbench
 async def polyphase_access(dut, bitwidth: int, poly_order: int, sig_in: list[int], check: list[int]):
-    period_clk = 5
-    period_smp = 20
-
-    dut.CLK_SYS.value = 0
-    dut.CLK_HGH.value = 0
-    dut.RSTN.value = 1
-    dut.EN.value = 0
-    dut.DATA_IN.value = 0
-
-    # Start clock and make reset
-    assert period_clk <= period_smp
-    cocotb.start_soon(Clock(dut.CLK_SYS, period_clk, unit="ns").start())
-    await Timer(4 * period_clk, unit="ns")
-    for idx in range(4):
-        await RisingEdge(dut.CLK_SYS)
-        dut.RSTN.value = idx % 2
-    await RisingEdge(dut.CLK_SYS)
-    dut.RSTN.value = 1
-    await Timer(4 * period_clk, unit="ns")
-
-    # Apply data and test
-    dut.DATA_IN.value = int(sig_in[0])
-    dut.EN.value = 1
-    cocotb.start_soon(Clock(dut.CLK_HGH, period_smp, unit="ns").start())
+    await start_sample_module(dut)
 
     data_out = list()
-    for val in sig_in:
-        # driven between the edges, so the design samples `val` at the next rising edge
-        dut.DATA_IN.value = int(val) % (1 << len(dut.DATA_IN))
-        await RisingEdge(dut.CLK_HGH)
-        if dut.CLK_LOW.value:
-            data_out.append(dut.DATA_OUT.value.to_unsigned())
-        await FallingEdge(dut.CLK_HGH)
+    for idx, value in enumerate(sig_in):
+        result = await apply_sample(dut, int(value) % (1 << len(dut.DATA_IN)))
+        assert (result is not None) == (idx % 2 == 1), f"DATA_VALID of sample {idx}"
+        if result is not None:
+            assert result[0] == 1, f"latency of sample {idx} is {result[0]}"
+            data_out.append(result[1].to_unsigned())
 
-    await RisingEdge(dut.CLK_LOW)
-    await Timer(1, unit="ns")
-    data_out.append(dut.DATA_OUT.value.to_unsigned())
-    await FallingEdge(dut.CLK_LOW)
-
-    check = [int(value) % (1 << len(dut.DATA_OUT)) for value in check]
-    if not data_out[1:] == check:
-        print(f"INP: ({len(sig_in)}) {sig_in}")
-        print(f"OUT: ({len(data_out)}) {data_out}")
-        print(f"REF: ({len(check)}) {check}")
-    assert data_out[1:] == check
+    ref = [int(value) % (1 << len(dut.DATA_OUT)) for value in check]
+    assert data_out == ref, f"Input: {sig_in}, output: {data_out}, expected: {ref}"
 
 
 @pytest.mark.simulation

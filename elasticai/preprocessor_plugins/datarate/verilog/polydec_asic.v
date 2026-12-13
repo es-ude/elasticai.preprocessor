@@ -3,11 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     23.07.2025 13:12:11
-// Last Change:     13.12.2026, 10:12:00
+// Last Change:     13.12.2026, 15:40:00
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Non-Recursive Polyphase Decimation Filter
 // Target Devices:  ASIC
-// Tool Versions:   1v1
+// Tool Versions:   1v2
 // Processing:      Data applied on posedge clk, Gain = 2 ** POLY_ORDER
 // Dependencies:    None
 //
@@ -17,6 +17,11 @@
 //                  POLY_ORDER -->  Order of polyphase decimation filter
 //                  DATA_IN has one additional bit and is signed: connect {1'b0, data} for unsigned
 //                  data (Verilog does this for unsigned signals) and copy the sign bit for signed data
+// Interface:       Sample interface: a rising edge of DO_CALC (with EN) takes DATA_IN. DATA_VALID is high for one
+//                  cycle when DATA_OUT is new, DATA_OUT holds its value until the next DATA_VALID.
+//                  DATA_IN has to be stable from DO_CALC until DATA_VALID.
+//                  Latency: 1 clock cycle. DATA_VALID and DATA_OUT only for every second sample (every sample for
+//                  POLY_ORDER 0).
 //////////////////////////////////////////////////////////////////////////////////
 
 
@@ -24,59 +29,53 @@ module FILTER_POLYDEC_ASIC#(
     parameter BITWIDTH = 12,
     parameter POLY_ORDER = 1
 )(
-    input wire CLK_HGH,
-	output wire CLK_LOW,
+    input wire CLK_SYS,
     input wire RSTN,
     input wire EN,
+    input wire DO_CALC,
     input wire signed [BITWIDTH:0] DATA_IN,
+    output reg DATA_VALID,
     output reg signed [BITWIDTH+POLY_ORDER:0] DATA_OUT
 );
-    localparam POLY_ORDER_EFF = (POLY_ORDER < 'd2) ? 'd0 : POLY_ORDER-'d2;
 
-    reg clk_half;
-	reg [BITWIDTH:0] din_dly_hgh;
-	reg [BITWIDTH:0] din_dly_low [POLY_ORDER_EFF:0];
-	assign CLK_LOW = (POLY_ORDER == 2'd0) ? CLK_HGH : clk_half;
+    reg do_calc_dly, is_second;
+    reg [BITWIDTH:0] din_first, din_prev;
+    wire start = EN && DO_CALC && !do_calc_dly;
+    // POLY_ORDER 0 passes every sample, otherwise every second sample gives an output
+    wire do_out = start && (POLY_ORDER == 0 || is_second);
 
-	// --- Control sequence
     // sign extension to the output width
     function [BITWIDTH+POLY_ORDER:0] extend;
         input [BITWIDTH:0] value;
-        extend = {{POLY_ORDER{value[BITWIDTH]}}, value};
+        extend = $signed(value);
     endfunction
 
-	integer i0;
-	always@(posedge CLK_HGH or negedge RSTN) begin
-		if(~RSTN) begin
-		     clk_half <= 1'd0;
-			 din_dly_hgh <= 'd0;
-			 for(i0 = 'd0; i0 <= POLY_ORDER_EFF; i0 = i0 + 'd1) begin
-			    din_dly_low[i0] <= 'd0;
-			 end
-			 DATA_OUT <= 'd0;
-		end else if(EN) begin  
-			// Clock Generation
-			clk_half <= ~clk_half;
-			
-			// Data ProcessingSampling the data input on high sampling rate and Data calculating on low level
-			din_dly_hgh <= DATA_IN;
-            case(POLY_ORDER)
-               2'd1: begin
-                   if(clk_half) DATA_OUT <= extend(DATA_IN) + extend(din_dly_hgh);
-               end
-               2'd2: begin
-                   if(clk_half) begin
-                       DATA_OUT <= extend(DATA_IN) + (extend(din_dly_hgh) << 1) + extend(din_dly_low[0]);
-                       din_dly_low[0] <= DATA_IN;
-                   end
+    always@(posedge CLK_SYS) begin
+        if(!RSTN) begin
+            do_calc_dly <= 1'd0;
+            is_second <= 1'd0;
+            din_first <= 'd0;
+            din_prev <= 'd0;
+            DATA_VALID <= 1'd0;
+            DATA_OUT <= 'd0;
+        end else begin
+            do_calc_dly <= DO_CALC;
+            DATA_VALID <= do_out;
+            if(start) begin
+                is_second <= !is_second;
+                if(!is_second) begin
+                    din_first <= DATA_IN;
+                end else begin
+                    din_prev <= DATA_IN;
                 end
-                default: begin
-                    DATA_OUT <= extend(DATA_IN);
-                end
-            endcase
-			end
-		end
+            end
+            if(do_out) begin
+                case(POLY_ORDER)
+                    2'd1: DATA_OUT <= extend(DATA_IN) + extend(din_first);
+                    2'd2: DATA_OUT <= extend(DATA_IN) + (extend(din_first) << 1) + extend(din_prev);
+                    default: DATA_OUT <= extend(DATA_IN);
+                endcase
+            end
+        end
+    end
 endmodule
-
-
-	

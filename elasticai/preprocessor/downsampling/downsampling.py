@@ -369,7 +369,7 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
 
     def _do_simple_hw(self, codes: np.ndarray) -> np.ndarray:
         """Bit-exact model of DOWNSAMPLER_MEAN (signed arithmetic): a power of two shifts (rounds down),
-        other ratios divide and round towards zero. The leading zero after reset of the block is not modelled.
+        other ratios divide and round towards zero.
         """
         dsr = self._settings.dsr
         n = codes.size // dsr * dsr
