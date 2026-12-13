@@ -2,10 +2,13 @@ from random import randint
 
 import cocotb
 import pytest
-from cocotb.clock import Clock
-from cocotb.triggers import FallingEdge, RisingEdge
 
-from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
+from elasticai.preprocessor.testing import (
+    CocotbTestFixture,
+    apply_sample,
+    eai_testbench,
+    start_sample_module,
+)
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 from elasticai.preprocessor_plugins.windower.utils import load_and_plugin
 
@@ -18,6 +21,11 @@ def build_testdata(bitwidth: int, samples: int) -> list[int]:
     return data
 
 
+def unpack_window(packed: int, bitwidth: int, samples: int) -> list[int]:
+    """Values of a window, the oldest one (highest bits) first"""
+    return [(packed >> (idx * bitwidth)) & ((1 << bitwidth) - 1) for idx in reversed(range(samples))]
+
+
 @cocotb.test()
 @eai_testbench
 async def windower_evnt_tb(
@@ -27,45 +35,24 @@ async def windower_evnt_tb(
     num_shift: int,
     data_in: list[int],
 ):
-    period_clk = 5
+    dut.NEXT_RDY.value = 1
+    await start_sample_module(dut, inputs=("DATA_IN", "IS_EVNT"))
 
-    dut.CLK_SYS.value = 0
-    dut.RSTN.value = 0
-    dut.EN.value = 0
-    dut.IS_EVNT.value = 0
-    dut.DO_SHIFT.value = 0
-    dut.DATA_IN.value = 0
-
-    cocotb.start_soon(Clock(dut.CLK_SYS, period_clk, unit="ns").start())
-
-    for _ in range(8):
-        await RisingEdge(dut.CLK_SYS)
-
-    for idx in range(4):
-        await RisingEdge(dut.CLK_SYS)
-        dut.RSTN.value = idx % 2
-        await RisingEdge(dut.CLK_SYS)
-
-    dut.RSTN.value = 1
-
-    for _ in range(2):
-        await RisingEdge(dut.CLK_SYS)
-
-    await FallingEdge(dut.CLK_SYS)
-
-    dut.EN.value = 1
-    assert dut.DVALID.value == 0
-
+    events: list[int] = []
     for idx in range(8 * samples):
-        await RisingEdge(dut.CLK_SYS)
-        dut.DO_SHIFT.value = 1
-        dut.DATA_IN.value = data_in[idx % samples]
+        value = data_in[idx % samples]
+        is_event = idx % 3 == 0
+        dut.IS_EVNT.value = int(is_event)
+        result = await apply_sample(dut, value)
+        if is_event:
+            events.append(value)
 
-        await RisingEdge(dut.CLK_SYS)
-        dut.DO_SHIFT.value = 0
-
-        for _ in range(2):
-            await RisingEdge(dut.CLK_SYS)
+        is_full = is_event and len(events) % samples == 0
+        assert (result is not None) == is_full, f"DATA_VALID of sample {idx}"
+        if result is not None:
+            assert result[0] == 2, f"latency of sample {idx} is {result[0]}"
+            window = unpack_window(result[1].to_unsigned(), bitwidth, samples)
+            assert window == events[-samples:], f"window of sample {idx}"
 
 
 @pytest.mark.simulation
@@ -93,7 +80,7 @@ def test_template(
         cocotb_test_fixture.clear_srcs()
         cocotb_test_fixture.add_srcs_from_package(
             "windower",
-            "verilog/ring_buffer.v",
+            "verilog/shift_register.v",
         )
         cocotb_test_fixture.add_srcs_from_package(
             "windower",
@@ -136,7 +123,7 @@ def test_build(
             },
             packages=["windower"],
             path2save=build_dir,
-            add_ringbuffer=True,
+            add_ringbuffer=False,
         )
 
         cocotb_test_fixture.write(

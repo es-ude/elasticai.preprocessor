@@ -1,10 +1,13 @@
 import cocotb
 import numpy as np
 import pytest
-from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge
 
-from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
+from elasticai.preprocessor.testing import (
+    CocotbTestFixture,
+    calc_sample,
+    eai_testbench,
+    start_sample_module,
+)
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 from elasticai.preprocessor_plugins.windower.utils import load_and_plugin
 
@@ -16,60 +19,21 @@ async def ring_register_tb(
     bitwidth: int,
     samples: int,
 ):
-    period_clk = 5
-
     used_bitwidth = int(dut.BITWIDTH.value)
     used_adrwidth = int(dut.SAMPLES.value)
     data_in_array = [
         int(2 ** (used_bitwidth - 1) * (1 + np.cos(2 * np.pi * idx / used_adrwidth)))
         for idx in range(used_adrwidth)
     ]
-    data_in_array = [val if val >= 0 else 0 for val in data_in_array]
-    data_in_array = [
-        2**used_bitwidth - 1 if val >= 2**used_bitwidth - 1 else val for val in data_in_array
-    ]
+    data_in_array = [min(max(val, 0), 2**used_bitwidth - 1) for val in data_in_array]
+    await start_sample_module(dut)
 
-    dut.CLK_SYS.value = 0
-    dut.RSTN.value = 0
-    dut.EN.value = 0
-    dut.DO_SHIFT.value = 0
-    dut.DATA_IN.value = 0
-
-    # Start clock and making reset
-    cocotb.start_soon(Clock(dut.CLK_SYS, period_clk, unit="ns").start())
-    for _ in range(8):
-        await RisingEdge(dut.CLK_SYS)
-    for idx in range(4):
-        await RisingEdge(dut.CLK_SYS)
-        dut.RSTN.value = idx % 2
-        await RisingEdge(dut.CLK_SYS)
-    dut.RSTN.value = 1
-    for _ in range(2):
-        await RisingEdge(dut.CLK_SYS)
-    await FallingEdge(dut.CLK_SYS)
-
-    # Set Trigger
-    dut.EN.value = 1
-    for _ in range(4):
-        await RisingEdge(dut.CLK_SYS)
-    await FallingEdge(dut.CLK_SYS)
-    assert dut.DVALID.value == 0
-
-    ite = 0
-    for _ in range(3):
-        for val in data_in_array:
-            dut.DO_SHIFT.value = 1
-            dut.DATA_IN.value = val
-            await RisingEdge(dut.CLK_SYS)
-            dut.DO_SHIFT.value = 0
-
-            await RisingEdge(dut.DVALID)
-            await ClockCycles(dut.CLK_SYS, 2)
-            if ite < used_adrwidth:
-                assert dut.DATA_OUT.value == 0
-            else:
-                assert dut.DATA_OUT.value == data_in_array[ite % used_adrwidth]
-            ite += 1
+    for ite, val in enumerate(3 * data_in_array):
+        out = await calc_sample(dut, val, latency=1)
+        expected = 0 if ite < used_adrwidth else data_in_array[ite % used_adrwidth]
+        assert out.to_unsigned() == expected, f"sample {ite}"
+        newest = dut.DATA_BUF.value.to_unsigned() & (2**used_bitwidth - 1)
+        assert newest == val, f"newest value in DATA_BUF of sample {ite}"
 
 
 @pytest.mark.simulation

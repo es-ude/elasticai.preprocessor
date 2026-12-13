@@ -3,11 +3,14 @@ from random import randint
 import cocotb
 import numpy as np
 import pytest
-from cocotb.clock import Clock
-from cocotb.triggers import FallingEdge, RisingEdge, Timer
 
 from elasticai.preprocessor.arithmetic import FxpParams
-from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
+from elasticai.preprocessor.testing import (
+    CocotbTestFixture,
+    apply_sample,
+    eai_testbench,
+    start_sample_module,
+)
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 from elasticai.preprocessor.windower import WindowerTargets, WindowSequencer, WindowSettings
 
@@ -24,87 +27,32 @@ def build_testdata(bitwidth: int, is_signed: bool, samples: int, repeats: int = 
     return data
 
 
+def unpack_window(packed: int, bitwidth: int, samples: int) -> list[int]:
+    """Values of a window, the oldest one (highest bits) first"""
+    return [(packed >> (idx * bitwidth)) & ((1 << bitwidth) - 1) for idx in reversed(range(samples))]
+
+
 @cocotb.test()
 @eai_testbench
 async def check_transfer_function(
     dut, bitwidth: int, samples: int, num_shift: int, data_in: list[int], check: list[int]
 ):
-    period_clk = 5
+    dut.NEXT_RDY.value = 1
+    await start_sample_module(dut)
 
-    # Initialize signals
-    dut.CLK_SYS.value = 0
-    dut.RSTN.value = 0
-    dut.EN.value = 0
-    dut.DO_SHIFT.value = 0
-    dut.DATA_IN.value = 0
-
-    # Start clock and making reset
-    cocotb.start_soon(Clock(dut.CLK_SYS, period_clk, unit="ns").start())
-
-    for _ in range(8):
-        await RisingEdge(dut.CLK_SYS)
-
-    for idx in range(4):
-        await RisingEdge(dut.CLK_SYS)
-        dut.RSTN.value = idx % 2
-        await RisingEdge(dut.CLK_SYS)
-
-    dut.RSTN.value = 1
-
-    for _ in range(2):
-        await RisingEdge(dut.CLK_SYS)
-
-    await FallingEdge(dut.CLK_SYS)
-
-    # Set Trigger
-    dut.EN.value = 1
-    await Timer(1, unit="ps")
-    assert dut.DVALID.value == 0
-
-    data_buf_out: list[list[int]] = []
-
-    async def collect_if_valid() -> None:
-        await Timer(1, unit="ps")
-        if dut.DVALID.value == 1:
-            # DATA_BUF is one packed Verilog bit vector.
-            packed_window = dut.DATA_BUF.value.to_unsigned()
-
-            # Unpack DATA_BUF into 'samples' values of 'bitwidth' bits each.
-            window = [
-                (packed_window >> (sample_idx * bitwidth)) & ((1 << bitwidth) - 1)
-                for sample_idx in range(samples)
-            ]
-
-            # Convert from DUT order (newest first) to reference order (oldest first).
-            data_buf_out.append(list(reversed(window)))
-
-    for value in data_in:
-        await RisingEdge(dut.CLK_SYS)
-        await collect_if_valid()
-
-        dut.DATA_IN.value = value
-        dut.DO_SHIFT.value = 1
-
-        await RisingEdge(dut.CLK_SYS)
-        await collect_if_valid()
-
-        dut.DO_SHIFT.value = 0
-
-        for _ in range(2):
-            await RisingEdge(dut.CLK_SYS)
-            await collect_if_valid()
-
-    for _ in range(num_shift + 2):
-        await RisingEdge(dut.CLK_SYS)
-        await collect_if_valid()
-
-    print("out first window:", data_buf_out[0])
-    print("check first window:", check[0])
-    print("out second window:", data_buf_out[1])
-    print("check second window:", check[1])
+    windows: list[list[int]] = []
+    for idx, value in enumerate(data_in):
+        result = await apply_sample(dut, value)
+        if result is not None:
+            assert result[0] == 2, f"latency of sample {idx} is {result[0]}"
+            windows.append(unpack_window(result[1].to_unsigned(), bitwidth, samples))
 
     if not data_in == check:
-        assert data_buf_out == check
+        assert windows == check, f"{len(windows)} windows, {len(check)} expected, first: {windows[:1]}"
+
+    dut.NEXT_RDY.value = 0
+    for value in data_in[: 2 * num_shift]:
+        assert await apply_sample(dut, value) is None, "new window although NEXT_RDY is low"
 
 
 @pytest.mark.simulation
