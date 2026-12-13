@@ -1,15 +1,18 @@
 import cocotb
 import numpy as np
 import pytest
-from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, RisingEdge
 
 from elasticai.preprocessor.eventdetection import (
     EventDetection,
     EventDetectionSettings,
     EventDetectionTargets,
 )
-from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
+from elasticai.preprocessor.testing import (
+    CocotbTestFixture,
+    calc_sample,
+    eai_testbench,
+    start_sample_module,
+)
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 
 
@@ -57,55 +60,13 @@ async def hysteresis_tb(
     threshold: list[int],
     check: list[int],
 ):
-    period_clk = 5
+    await start_sample_module(dut, inputs=("DATA_IN", "THR"))
+    assert int(dut.DATA_OUT.value) == int(dut.OUT_INVERT.value), "output after reset"
 
-    # Initialize signals
-    dut.CLK_SYS.value = 0
-    dut.RSTN.value = 0
-    dut.EN.value = 0
-    dut.DO_CALC.value = 0
-    dut.DATA_IN.value = 0
-    dut.THR.value = 0
-
-    # Start clock
-    cocotb.start_soon(
-        Clock(
-            dut.CLK_SYS,
-            period_clk,
-            unit="ns",
-        ).start()
-    )
-    await RisingEdge(dut.CLK_SYS)
-    assert int(dut.IS_EVNT.value) == 0
-    assert int(dut.DVALID.value) == 0
-
-    for idx in range(4):
-        dut.RSTN.value = idx % 2
-        await ClockCycles(dut.CLK_SYS, 2)
-    assert int(dut.IS_EVNT.value) == int(dut.OUT_INVERT.value)
-    dut.EN.value = 1
-
-    # Apply test values
-    for val, thr, expected in zip(data_in, threshold, check):
-        dut.DATA_IN.value = val
+    for idx, (val, thr, expected) in enumerate(zip(data_in, threshold, check)):
         dut.THR.value = thr
-        dut.DO_CALC.value = 1
-
-        await RisingEdge(dut.CLK_SYS)
-        assert dut.DVALID.value == 0
-        dut.DO_CALC.value = 0
-        await ClockCycles(dut.CLK_SYS, 2)
-        assert dut.DVALID.value == 1
-        assert int(dut.IS_EVNT.value) == expected
-        if not int(dut.IS_EVNT.value) == expected:
-            print(
-                "DATA_IN =",
-                val,
-                "EXPECTED =",
-                expected,
-                "IS_EVNT =",
-                int(dut.IS_EVNT.value),
-            )
+        out = await calc_sample(dut, val, latency=1)
+        assert int(out) == expected, f"sample {idx}: DATA_IN={val}, THR={thr}, expected {expected}"
 
 
 @pytest.mark.simulation
