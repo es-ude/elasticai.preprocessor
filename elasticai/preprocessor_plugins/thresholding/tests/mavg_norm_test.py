@@ -1,76 +1,37 @@
 import cocotb
 import numpy as np
 import pytest
-from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge
 
 from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
-from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
+from elasticai.preprocessor.testing import (
+    CocotbTestFixture,
+    calc_sample,
+    eai_testbench,
+    start_sample_module,
+)
 from elasticai.preprocessor.thresholding import Thresholding, ThresholdSettings
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 from elasticai.preprocessor_plugins.mac import load_and_plugin
 
 
 @cocotb.test()
-@eai_testbench  # add this
+@eai_testbench
 async def filter_moving_average_test(
     dut,
     bitwidth: int,
     length: int,
-    data_in: list[int],  # new input parameter
-    check: list[int],  # check signal
+    data_in: list[int],
+    check: list[int],
 ):
-    period_clk = 5
-    period_data = 100
+    latency = 4
+    await start_sample_module(dut)
 
-    # --- Control signals
-    dut.CLK_SYS.value = 0
-    dut.RSTN.value = 0
-    dut.EN.value = 0
-    dut.DO_CALC.value = 0
-    dut.DATA_IN.value = 0
-
-    # Start clock and making reset
-    cocotb.start_soon(Clock(dut.CLK_SYS, period_clk, unit="ns").start())
-    for _ in range(8):
-        await RisingEdge(dut.CLK_SYS)
-    for idx in range(4):
-        await RisingEdge(dut.CLK_SYS)
-        dut.RSTN.value = idx % 2
-        await RisingEdge(dut.CLK_SYS)
-    dut.RSTN.value = 1
-    await ClockCycles(dut.CLK_SYS, 8)
-    await FallingEdge(dut.CLK_SYS)
-
-    # Set Data on Trigger
-    dut.EN.value = 1
-    assert dut.DVALID.value == 0
-    await ClockCycles(dut.CLK_SYS, 8)
-
-    # Process all data
     dout = []
-    cocotb.start_soon(Clock(dut.DO_CALC, period_data, unit="ns").start())
     for val in data_in:
-        dut.DATA_IN.value = val
-        await RisingEdge(dut.DO_CALC)
+        dout.append((await calc_sample(dut, val, latency)).to_signed())
 
-        await FallingEdge(dut.DO_CALC)
-        dout.append(int(dut.DATA_OUT.value.to_signed()))
-
-    await FallingEdge(dut.DO_CALC)
-    dout.append(int(dut.DATA_OUT.value.to_signed()))
-
-    await ClockCycles(dut.CLK_SYS, int(period_data / period_clk) - 2)
-
-    passed = True
-    for val, exp in zip(dout[1:], check):
-        passed = passed and val in [exp - 1, exp, exp + 1]
-
-    if not passed:
-        print("IN:", len(data_in), data_in)
-        print("OUT:", len(dout), dout)
-        print("CHECK:", len(check), check)
-    assert passed
+    wrong = [(idx, out, exp) for idx, (out, exp) in enumerate(zip(dout, check)) if abs(out - exp) > 1]
+    assert len(dout) >= len(check) and not wrong, f"(index, DATA_OUT, expected): {wrong[:5]}"
 
 
 @pytest.mark.simulation

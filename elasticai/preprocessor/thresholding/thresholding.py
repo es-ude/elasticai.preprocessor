@@ -246,8 +246,9 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
 
     def _do_mavg_hw(self, signed: np.ndarray, absolute: bool) -> np.ndarray:
         """Bit-exact model of the moving average designs (mov_avg_*.v)
-        - power of two: mean of the last window including the current sample, rounded down
-        - other lengths: divides the previous sum (one sample delayed), rounded towards zero
+        - mean of the last window including the current sample
+        - power of two: rounded down
+        - other lengths: rounded towards zero
         - absolute: negative values are inverted (~x = -x - 1), not negated
         :param signed:      Numpy array with signed input values
         :param absolute:    Boolean for averaging the (approximated) absolute values
@@ -261,8 +262,7 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
         sums = cumsum[length:] - cumsum[:-length]
         if self._is_power_of_two(length):
             return sums >> (length.bit_length() - 1)
-        previous = np.concatenate([np.zeros(1, dtype=np.int64), sums])[: sums.size]
-        return np.sign(previous) * (np.abs(previous) // length)
+        return np.sign(sums) * (np.abs(sums) // length)
 
     def forward_quant(self, x: np.ndarray, total_bits: int, is_signed: bool) -> np.ndarray:
         """Forward function for integer codes, behaves like the Verilog designs (constant and moving

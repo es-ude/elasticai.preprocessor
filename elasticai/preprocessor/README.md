@@ -41,7 +41,7 @@ out = pipeline(codes, fs, total_bits=12)  # integer input data, signed
 | `DownSampling` subsampling, simple | signed arithmetic |
 | `DownSampling` CIC | keeps the gain, signed output with `1 + num_stages * clog2(dsr)` additional bits |
 | `DownSampling` polyphase, `dsr=2` | kernel `[1, 2, 1]`, signed output with 3 additional bits |
-| `Thresholding` constant, moving average | signed arithmetic, non power of two windows are one sample late |
+| `Thresholding` constant, moving average | signed arithmetic, non power of two windows round towards zero |
 | `EventDetection.get_events_quant` | unsigned hysteresis wraps below `THR_OFF` |
 | `WindowSequencer` sequence, sliding | windows always slide (the overlap is used) |
 | `Rescaler` | `forward_hw` |
