@@ -764,3 +764,19 @@ def test_create_design_c_uses_integer_shift_only_for_pow2(tmp_path: Path) -> Non
         id="1", target="mcu", path2save=path, total_bitwidth=16, frac_bitwidth=0, is_signed=True
     )
     assert "DEF_RESCALER_FLOAT_IMPL(1, int16_t, uint8_t, 0, 255, " in _read(path, ".c")
+
+
+@pytest.mark.parametrize("method", [RescalerTargets.FxP, RescalerTargets.IntSym, RescalerTargets.IntAsym])
+def test_quantized_call_is_hardware_model(method: RescalerTargets) -> None:
+    data = np.random.default_rng(3).integers(-1000, 1000, size=200)
+    dut = get_rescaler(method, total_bits=8, frac_bits=2, is_signed=True)
+    out = dut(DataTransient(data, 1e3, total_bits=16))
+    np.testing.assert_array_equal(out.data, dut.eval().forward_hw(data.astype(np.int32)))
+    assert (out.total_bits, out.is_signed) == (8, True)
+
+
+def test_float_call_marks_integer_output_as_quantized() -> None:
+    data = np.arange(-100, 100, dtype=np.int16)
+    int_out = get_rescaler(RescalerTargets.IntSym, total_bits=6, is_signed=True)(DataTransient(data, 1e3))
+    fxp_out = get_rescaler(RescalerTargets.FxP, total_bits=6, is_signed=True)(DataTransient(data, 1e3))
+    assert (int_out.total_bits, fxp_out.total_bits) == (6, None)

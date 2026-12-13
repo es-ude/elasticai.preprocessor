@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
+from elasticai.preprocessor._basics import check_codes
 from elasticai.preprocessor._common_func import CommonDigitalFunctions
 from elasticai.preprocessor_plugins.eventdetection.src import c_compile
 
@@ -89,6 +90,34 @@ class EventDetection:
             else:
                 xout[idx] = val >= thr[0]
             self._int_state = xout[idx]
+        return ~xout if self._settings.out_invert else xout
+
+    def get_events_quant(
+        self, xin: np.ndarray, threshold: np.ndarray, total_bits: int, is_signed: bool = True
+    ) -> np.ndarray:
+        """Event decision for integer codes, behaves like the Verilog designs (eventdetector_*.v).
+        It differs from get_events only for unsigned data with hysteresis: threshold - THR_OFF is computed
+        unsigned, so a threshold below THR_OFF wraps around and switches the event off.
+        :param xin:         Numpy array with integer codes of the input signal
+        :param threshold:   Numpy array with integer codes of the threshold
+        :param total_bits:  Integer with total bitwidth of both inputs
+        :param is_signed:   Boolean if the codes are signed
+        :return:            Numpy array with event decision
+        """
+        data = check_codes(xin, total_bits, is_signed)
+        thr = check_codes(threshold, total_bits, is_signed)
+        # THR_ON and THR_OFF of the designs, both zero without hysteresis
+        thr_on, thr_off = (int(abs(val)) for val in self._type_hysteresis(0))
+        level_on = thr + thr_on
+        level_off = thr - thr_off
+        if not is_signed:
+            level_off = level_off % 2**32
+
+        xout = np.zeros(data.size, dtype=bool)
+        state = False
+        for idx, (val, on, off) in enumerate(zip(data, level_on, level_off)):
+            state = bool(val >= (off if state else on))
+            xout[idx] = state
         return ~xout if self._settings.out_invert else xout
 
     def get_events_position(self, xin: np.ndarray, threshold: np.ndarray) -> list:

@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from elasticai.preprocessor import get_path_to_project
+from elasticai.preprocessor._basics import DataTransient
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 
 from .thresholding import (
@@ -285,3 +286,32 @@ def test_create_design_c(
         assert (tmpdir / f"{c_name}_0.c").exists()
         assert (tmpdir / f"{c_name}_0.h").exists()
         assert (tmpdir / f"{c_name}_template.h").exists()
+
+
+def _quantized_thr(method: ThresholdTargets, data: list, window: int = 4, thr_val: float = 0.0):
+    settings = ThresholdSettings(
+        method=method, sampling_rate=1000.0, window_sec=window * 1e-3, thr_val=thr_val, do_quant=False
+    )
+    x = DataTransient(np.asarray(data), 1000.0, total_bits=8)
+    return Thresholding(settings)(x)
+
+
+@pytest.mark.parametrize("thr_val, expected", [(10.5, 11), (-5.0, -5), (200.0, -56)])
+def test_quantized_constant(thr_val: float, expected: int) -> None:
+    out = _quantized_thr(ThresholdTargets.Constant, [0, 1], thr_val=thr_val)
+    assert out.data.tolist() == [expected, expected]
+    assert (out.total_bits, out.is_signed) == (8, True)
+
+
+@pytest.mark.parametrize(
+    "method, window, data, expected",
+    [
+        (ThresholdTargets.MovingAverage, 4, [4, 8, -4, -8, -1], [1, 3, 2, 0, -2]),
+        (ThresholdTargets.MovingAverage, 3, [4, 5, -20, 1], [0, 1, 3, -3]),
+        (ThresholdTargets.MovingAverageAbsolute, 2, [-4, 2, -1], [1, 2, 1]),
+    ],
+)
+def test_quantized_moving_average(
+    method: ThresholdTargets, window: int, data: list, expected: list
+) -> None:
+    assert _quantized_thr(method, data, window=window).data.tolist() == expected

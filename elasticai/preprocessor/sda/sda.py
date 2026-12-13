@@ -1,10 +1,16 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from logging import Logger, getLogger
 from pathlib import Path
 
 import numpy as np
 
-from elasticai.preprocessor._basics import DataTransient, DataWaveform, PreprocessingModule
+from elasticai.preprocessor._basics import (
+    DataTransient,
+    DataWaveform,
+    PreprocessingModule,
+    check_codes,
+    quantize_codes,
+)
 from elasticai.preprocessor.eventdetection import (
     EventDetection,
     EventDetectionSettings,
@@ -206,7 +212,17 @@ class SpikeDetection(PreprocessingModule[DataTransient, DataWaveform]):
 
     def __call__(self, x: DataTransient) -> DataWaveform:
         self._settings.sampling_rate = x.sampling_rate
-        return self._forward_full(x.data)
+        if x.total_bits is None:
+            return self._forward_full(x.data)
+        codes = check_codes(x.data, x.total_bits, x.is_signed)
+        out = self._forward_full(codes.astype(np.float64))
+        # the frames are cut out of the input data, so they keep its format
+        return replace(
+            out,
+            data=quantize_codes(out.data, x.total_bits, x.is_signed),
+            total_bits=x.total_bits,
+            is_signed=x.is_signed,
+        )
 
     def get_frames_from_positions(self, xraw: np.ndarray, xpos: np.ndarray, xoffset: int) -> DataWaveform:
         """Function for extracting the spike waveforms from transient input and given position
@@ -222,8 +238,8 @@ class SpikeDetection(PreprocessingModule[DataTransient, DataWaveform]):
         id: str,
         target: str,
         path2save: Path,
-        total_bitwidth: int,
-        frac_bitwidth: int,
-        is_signed: bool,
+        total_bitwidth: int | None = None,
+        frac_bitwidth: int = 0,
+        is_signed: bool | None = None,
     ) -> None:
         raise NotImplementedError

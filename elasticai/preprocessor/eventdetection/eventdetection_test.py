@@ -418,3 +418,20 @@ class TestCreateDesign:
                         assert (tmpdir / "eventdetector_hyst_signed_0.v").exists()
                     else:
                         assert (tmpdir / "eventdetector_hyst_unsigned_0.v").exists()
+
+
+def test_get_events_quant_matches_get_events_for_signed_data() -> None:
+    dut = make_detector(hysteresis=4, hysteresis_method=EventDetectionTargets.PosHyst)
+    data = np.array([10, 14, 11, 9])
+    thr = np.full(4, 10)
+    out = dut.get_events_quant(data, thr, total_bits=8)
+    assert out.tolist() == [False, True, True, False]
+    np.testing.assert_array_equal(out, dut.get_events(data, thr))
+
+
+def test_get_events_quant_wraps_unsigned_off_level() -> None:
+    dut = make_detector(hysteresis=4, hysteresis_method=EventDetectionTargets.NegHyst)
+    data = np.array([3, 3])
+    thr = np.full(2, 2)
+    assert dut.get_events_quant(data, thr, total_bits=8, is_signed=False).tolist() == [True, False]
+    assert dut.get_events(data, thr).tolist() == [True, True]

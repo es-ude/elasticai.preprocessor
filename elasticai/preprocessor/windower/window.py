@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from enum import Enum
+from logging import getLogger
 from pathlib import Path
 
 import numpy as np
@@ -180,13 +181,25 @@ class WindowSequencer(PreprocessingModule[DataTransient, DataWaveform]):
             case _:
                 raise AttributeError
 
+    def forward_quant(self, x: np.ndarray, total_bits: int, is_signed: bool) -> np.ndarray:
+        """Like `forward_float`, but sequence mode with overlap slides, as the Verilog windower always does"""
+        if self._settings.method_window == WindowerTargets.Sequence and self._settings.overlap_length > 0:
+            getLogger(__name__).warning(
+                "The Verilog windower always slides: sequence mode uses the overlap"
+            )
+            return self._do_sliding(x)
+        return super().forward_quant(x, total_bits, is_signed)
+
     def __call__(self, x: DataTransient) -> DataWaveform:
         self._settings.sampling_rate = x.sampling_rate
+        data, total_bits, is_signed = self._process(x)
         return DataWaveform(
-            data=self.forward_float(x=x.data),
+            data=data,
             xpos=np.asarray([0]),
             label=np.asarray([255]),
             sampling_rate=self._settings.sampling_rate,
+            total_bits=total_bits,
+            is_signed=is_signed,
         )
 
     def create_design(
@@ -194,10 +207,11 @@ class WindowSequencer(PreprocessingModule[DataTransient, DataWaveform]):
         id: str,
         target: str,
         path2save: Path,
-        total_bitwidth: int,
+        total_bitwidth: int | None = None,
         frac_bitwidth: int = 0,
-        is_signed: bool = True,
+        is_signed: bool | None = None,
     ) -> None:
+        total_bitwidth, is_signed = self._design_input_format(total_bitwidth, is_signed)
         supported_targets = ["mcu", "pc", "fpga"]
         target = target.lower()
         if target not in supported_targets:

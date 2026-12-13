@@ -1,11 +1,17 @@
 from dataclasses import dataclass
 from enum import Enum
+from logging import getLogger
 from pathlib import Path
 
 import numpy as np
 
 import elasticai.preprocessor_plugins.datarate as datarate_filters
-from elasticai.preprocessor._basics import DataTransient, PreprocessingModule
+from elasticai.preprocessor._basics import (
+    DataTransient,
+    PreprocessingModule,
+    reinterpret_as_signed,
+    wrap_codes,
+)
 from elasticai.preprocessor_plugins.datarate.src import c_compile
 
 
@@ -64,10 +70,11 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
         id: str,
         target: str,
         path2save: Path,
-        total_bitwidth: int,
+        total_bitwidth: int | None = None,
         frac_bitwidth: int = 0,
-        is_signed: bool = True,
+        is_signed: bool | None = None,
     ) -> None:
+        total_bitwidth, is_signed = self._design_input_format(total_bitwidth, is_signed)
         supported_targets = ["mcu", "pc", "fpga", "asic"]
         if target.lower() not in supported_targets:
             raise ValueError(f"Target {target} is not supported: only {supported_targets}")
@@ -150,7 +157,11 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
         return {
             "type": "cic",
             "id": id,
-            "params": {"BITWIDTH": bitwidth, "DEC_RATE": dec_rate, "N_DEC": n_dec},
+            "params": {
+                "BITWIDTH": bitwidth,
+                "DEC_RATE": dec_rate,
+                "N_DEC": n_dec,
+            },
         }
 
     def _create_polydec_fpga_verilog(self, id: str, bitwidth: int, poly_order: int) -> dict:
@@ -193,7 +204,10 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
                 )
             case DownSamplingTargets.CIC:
                 params = self._create_cic_verilog(
-                    id=id, bitwidth=bitwidth, dec_rate=self._settings.dsr, n_dec=self._settings.num_stages
+                    id=id,
+                    bitwidth=bitwidth,
+                    dec_rate=self._settings.dsr,
+                    n_dec=self._settings.num_stages,
                 )
             case DownSamplingTargets.Polyphase:
                 params = self._create_polydec_fpga_verilog(
@@ -299,15 +313,16 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
 
     @staticmethod
     def _do_decimation_polyphase_order_two(uin: np.ndarray) -> np.ndarray:
-        last_even_prev = 0.0
+        """Kernel [1, 2, 1]: y[k] = x[2k+1] + 2*x[2k] + x[2k-1]"""
+        last_odd = 0.0
         last_even = 0.0
         uout = list()
         for idx, val in enumerate(uin):
             if idx % 2 == 0:
-                last_even_prev = last_even
                 last_even = val
             else:
-                uout.append(val + 2 * last_even + last_even_prev)
+                uout.append(val + 2 * last_even + last_odd)
+                last_odd = val
         return np.array(uout)
 
     def _do_decimation_polyphase(self, uin: np.ndarray, take_first_order: bool) -> np.ndarray:
@@ -336,8 +351,87 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
             case _:
                 raise AttributeError
 
+    def _output_format(self, total_bits: int, is_signed: bool) -> tuple[int | None, bool]:
+        """CIC and polyphase grow like the Verilog designs (one additional input bit, signed output),
+        the other methods keep the format
+        """
+        match self._settings.method:
+            case DownSamplingTargets.CIC:
+                return self._bits_cic(total_bits), True
+            case DownSamplingTargets.Polyphase:
+                # one additional input bit and a gain of 4 per decimation stage (second order)
+                return total_bits + 1 + 2 * (self._settings.dsr.bit_length() - 1), True
+            case _:
+                return total_bits, is_signed
+
+    def _design_format(self, target: str, total_bits: int, is_signed: bool) -> tuple[int | None, bool]:
+        """The C designs keep the data type, only the Verilog designs grow"""
+        if target in ("mcu", "pc"):
+            return total_bits, is_signed
+        return self._output_format(total_bits, is_signed)
+
+    def _bits_cic(self, total_bits: int) -> int:
+        """One additional input bit and N_DEC * clog2(DEC_RATE) bits for the gain"""
+        return total_bits + 1 + self._settings.num_stages * (self._settings.dsr - 1).bit_length()
+
+    def _do_simple_hw(self, codes: np.ndarray) -> np.ndarray:
+        """Bit-exact model of DOWNSAMPLER_MEAN (signed arithmetic): a power of two shifts (rounds down),
+        other ratios divide and round towards zero. The leading zero after reset of the block is not modelled.
+        """
+        dsr = self._settings.dsr
+        n = codes.size // dsr * dsr
+        sums = codes[:n].reshape(-1, dsr).sum(axis=1)
+        if dsr & (dsr - 1) == 0:
+            return sums >> (dsr.bit_length() - 1)
+        return np.sign(sums) * (np.abs(sums) // dsr)
+
+    def _do_cic_hw(self, codes: np.ndarray, total_bits: int) -> np.ndarray:
+        """Bit-exact model of FILTER_CIC: integer arithmetic modulo the output width, gain dsr**num_stages"""
+        # uint64 wraps modulo 2^64, so the lower bits stay exact
+        acc = codes.astype(np.int64).astype(np.uint64)
+        for _ in range(self._settings.num_stages):
+            acc = np.cumsum(acc, dtype=np.uint64)
+        acc = acc[:: self._settings.dsr]
+        for _ in range(self._settings.num_stages):
+            acc = np.diff(acc, prepend=np.uint64(0))
+        return wrap_codes(acc, self._bits_cic(total_bits), is_signed=True)
+
+    def forward_quant(self, x: np.ndarray, total_bits: int, is_signed: bool) -> np.ndarray:
+        """Forward function for integer codes, behaves like the Verilog designs:
+        - mean: signed arithmetic (unsigned codes >= 2^(total_bits-1) are read as negative)
+        - CIC: keeps the gain, signed output with 1 + N_DEC * clog2(DEC_RATE) additional bits
+        - polyphase: kernel [1, 2, 1], signed output with 3 additional bits, only dsr=2 has a design.
+          Other ratios compute in float.
+        :param x:           Numpy array with integer codes (one channel)
+        :param total_bits:  Integer with total bitwidth of the input codes
+        :param is_signed:   Boolean if the input codes are signed
+        :return:            Numpy array with the output codes
+        """
+        match self._settings.method:
+            case DownSamplingTargets.Subsampling:
+                return self.do_subsampling(data=x, augment=False, take_sample=0)
+            case DownSamplingTargets.Simple:
+                signed = reinterpret_as_signed(x, total_bits, is_signed)
+                return wrap_codes(self._do_simple_hw(signed), total_bits, is_signed)
+            case DownSamplingTargets.CIC:
+                return self._do_cic_hw(x, total_bits)
+            case DownSamplingTargets.Polyphase:
+                if self._settings.dsr != 2:
+                    getLogger(__name__).warning(
+                        "No working Verilog design for polyphase with dsr=%d, computing in float",
+                        self._settings.dsr,
+                    )
+                    return super().forward_quant(x, total_bits, is_signed)
+                out = self._do_decimation_polyphase_order_two(x)
+                return wrap_codes(out, total_bits + 3, is_signed=True)
+            case _:
+                raise AttributeError
+
     def __call__(self, x: DataTransient) -> DataTransient:
+        data, total_bits, is_signed = self._process(x)
         return DataTransient(
-            data=self.forward_float(x.data),
+            data=data,
             sampling_rate=self.sampling_rate_out,
+            total_bits=total_bits,
+            is_signed=is_signed,
         )

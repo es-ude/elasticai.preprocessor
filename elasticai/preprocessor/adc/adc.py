@@ -265,7 +265,21 @@ class ConversionResampler(PreprocessingModule[DataTransient, DataTransient]):
     def __call__(self, data: DataTransient) -> DataTransient:
         self._settings.srate_orig = data.sampling_rate
         srate_out = self._settings.srate_new or self._settings.srate_orig
-        return DataTransient(data=self.forward_float(x=data.data), sampling_rate=srate_out)
+        # integer output is quantized data, the following modules compute with these codes
+        return DataTransient(
+            data=self.forward_float(x=data.data),
+            sampling_rate=srate_out,
+            total_bits=self._settings.total_bits if self._settings.is_int_output else None,
+            is_signed=self._settings.is_signed,
+        )
+
+    def _output_format(self, total_bits: int, is_signed: bool) -> tuple[int | None, bool]:
+        """The output format is defined by the settings, not by the input"""
+        return self._settings.total_bits, self._settings.is_signed
+
+    def _input_format(self) -> tuple[int, bool] | None:
+        """The digital codes of the converter are the input of the hardware pipeline"""
+        return self._settings.total_bits, self._settings.is_signed
 
     def add_trigger_list(self, trgg: list) -> None:
         """Add trigger list for the hardware design

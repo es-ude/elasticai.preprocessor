@@ -77,7 +77,10 @@ class Referencing(PreprocessingModule[DataTransient, DataTransient]):
         return x - self._get_reference_map(x, active)
 
     def __call__(self, x: DataTransient) -> DataTransient:
-        return DataTransient(data=self.forward_float(x=x.data), sampling_rate=x.sampling_rate)
+        data, total_bits, is_signed = self._process(x)
+        return DataTransient(
+            data=data, sampling_rate=x.sampling_rate, total_bits=total_bits, is_signed=is_signed
+        )
 
     @staticmethod
     def _calculate_reference_car_1d(mea_signal: np.ndarray, mapp_used: np.ndarray) -> np.ndarray:
@@ -121,8 +124,8 @@ class Referencing(PreprocessingModule[DataTransient, DataTransient]):
         id: str,
         target: str,
         path2save: Path,
-        total_bitwidth: int,
-        frac_bitwidth: int,
-        is_signed: bool,
+        total_bitwidth: int | None = None,
+        frac_bitwidth: int = 0,
+        is_signed: bool | None = None,
     ) -> None:
         raise NotImplementedError
