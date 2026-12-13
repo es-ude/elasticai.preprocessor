@@ -5,13 +5,13 @@ module CASCADE_BUFFER#(
     input wire CLK_SYS,
     input wire RSTN,
     input wire EN,
-    input wire DO_SHIFT,
+    input wire DO_CALC,
     input wire [BITWIDTH-'d1:0] DATA_IN,
     output wire [BITWIDTH-'d1:0] DATA_OUT0,
     output wire [BITWIDTH-'d1:0] DATA_OUT1,
     output wire [BITWIDTH* SAMPLES-'d1:0] DATA_BUF0,
     output wire [BITWIDTH* SAMPLES-'d1:0] DATA_BUF1,
-    output wire DVALID
+    output wire DATA_VALID
 );
 
     wire data_valid;
@@ -20,21 +20,21 @@ module CASCADE_BUFFER#(
         .CLK_SYS(CLK_SYS),
         .RSTN(RSTN),
         .EN(EN),
-        .DO_SHIFT(DO_SHIFT),
+        .DO_CALC(DO_CALC),
         .DATA_IN(DATA_IN),
         .DATA_OUT(DATA_OUT0),
         .DATA_BUF(DATA_BUF0),
-        .DVALID(data_valid)
+        .DATA_VALID(data_valid)
     );
 
     SHIFT_REGISTER#(BITWIDTH, SAMPLES) DUT1(
         .CLK_SYS(CLK_SYS),
         .RSTN(RSTN),
         .EN(EN),
-        .DO_SHIFT(data_valid),
+        .DO_CALC(data_valid),
         .DATA_IN(DATA_OUT0),
         .DATA_OUT(DATA_OUT1),
         .DATA_BUF(DATA_BUF1),
-        .DVALID(DVALID)
+        .DATA_VALID(DATA_VALID)
     );
 endmodule

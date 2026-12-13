@@ -1,59 +1,29 @@
 import cocotb
 import numpy as np
 import pytest
-from cocotb.clock import Clock
-from cocotb.triggers import FallingEdge, RisingEdge
 
-from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
+from elasticai.preprocessor.testing import (
+    CocotbTestFixture,
+    calc_sample,
+    eai_testbench,
+    start_sample_module,
+)
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 
 
 @cocotb.test()
 @eai_testbench
 async def both_register_tb(dut, bitwidth: int, samples: int):
-    period_clk = 5
-
     data_in_array = [
         int(2 ** (bitwidth - 1) * (1 + np.cos(2 * np.pi * idx / samples))) for idx in range(samples)
     ]
-    data_in_array = [val if val >= 0 else 0 for val in data_in_array]
-    data_in_array = [2**bitwidth - 1 if val >= 2**bitwidth - 1 else val for val in data_in_array]
+    data_in_array = [min(max(val, 0), 2**bitwidth - 1) for val in data_in_array]
+    await start_sample_module(dut)
 
-    dut.CLK_SYS.value = 0
-    dut.RSTN.value = 0
-    dut.EN.value = 0
-    dut.DO_SHIFT.value = 0
-    dut.DATA_IN.value = 0
-
-    # Start clock and making reset
-    cocotb.start_soon(Clock(dut.CLK_SYS, period_clk, unit="ns").start())
-    for _ in range(8):
-        await RisingEdge(dut.CLK_SYS)
-    for idx in range(4):
-        await RisingEdge(dut.CLK_SYS)
-        dut.RSTN.value = idx % 2
-        await RisingEdge(dut.CLK_SYS)
-    dut.RSTN.value = 1
-    for _ in range(2):
-        await RisingEdge(dut.CLK_SYS)
-    await FallingEdge(dut.CLK_SYS)
-
-    # Set Trigger
-    ite = 0
-    dut.EN.value = 1
-    assert dut.DVALID.value == 0
-    for idx in range(3 * samples):
-        ite += 1
-        await RisingEdge(dut.CLK_SYS)
-        dut.DO_SHIFT.value = 1
-        dut.DATA_IN.value = data_in_array[idx % samples]
-        await RisingEdge(dut.CLK_SYS)
-        dut.DO_SHIFT.value = 0
-
-        await RisingEdge(dut.DVALID)
-        assert dut.DATA_BUF0.value == dut.DATA_BUF1.value
-        assert dut.DATA_OUT0.value == dut.DATA_OUT1.value
-        assert dut.DVALID.value == 1
+    for ite, val in enumerate(3 * data_in_array):
+        await calc_sample(dut, val, latency=1, signal="DATA_OUT0")
+        assert dut.DATA_BUF0.value == dut.DATA_BUF1.value, f"buffer of sample {ite}"
+        assert dut.DATA_OUT0.value == dut.DATA_OUT1.value, f"output of sample {ite}"
 
 
 @pytest.mark.simulation
