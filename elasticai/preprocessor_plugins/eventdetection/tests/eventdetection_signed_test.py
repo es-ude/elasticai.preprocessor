@@ -1,8 +1,6 @@
 import cocotb
 import numpy as np
 import pytest
-from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles
 
 from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.eventdetection import (
@@ -10,7 +8,12 @@ from elasticai.preprocessor.eventdetection import (
     EventDetectionSettings,
     EventDetectionTargets,
 )
-from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
+from elasticai.preprocessor.testing import (
+    CocotbTestFixture,
+    calc_sample,
+    eai_testbench,
+    start_sample_module,
+)
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 from elasticai.preprocessor_plugins.mac import load_and_plugin
 
@@ -31,43 +34,13 @@ async def signed_threshold_test(
     threshold: list[int],
     check: list[int],
 ):
-    period_clk = 5
-
-    dut.CLK_SYS.value = 0
-    dut.RSTN.value = 0
-    dut.EN.value = 0
-    dut.DO_CALC.value = 0
-    dut.DATA_IN.value = 0
-    dut.THR.value = 0
-
-    cocotb.start_soon(Clock(dut.CLK_SYS, period_clk, unit="ns").start())
-    await ClockCycles(dut.CLK_SYS, 4)
-    for idx in range(4):
-        dut.RSTN.value = idx % 2
-        await ClockCycles(dut.CLK_SYS, 3)
-    dut.RSTN.value = 1
-
-    dut.EN.value = 1
-    assert dut.DVALID.value == 0
-    await ClockCycles(dut.CLK_SYS, 2)
+    await start_sample_module(dut, inputs=("DATA_IN", "THR"))
 
     assert len(data_in) == len(check)
-    for val, thr, expected in zip(data_in, threshold, check):
-        dut.DATA_IN.value = val
+    for idx, (val, thr, expected) in enumerate(zip(data_in, threshold, check)):
         dut.THR.value = thr
-        dut.DO_CALC.value = 1
-        await ClockCycles(dut.CLK_SYS, 2)
-
-        assert int(dut.IS_EVNT.value) == expected
-        assert int(dut.DVALID.value) == 1
-
-        # Calculation finished
-        dut.DO_CALC.value = 0
-        await ClockCycles(dut.CLK_SYS, 2)
-
-        # Result should be held
-        assert int(dut.IS_EVNT.value) == expected
-        assert int(dut.DVALID.value) == 0
+        out = await calc_sample(dut, val, latency=1)
+        assert int(out) == expected, f"sample {idx}: DATA_IN={val}, THR={thr}, expected {expected}"
 
 
 @pytest.mark.simulation
