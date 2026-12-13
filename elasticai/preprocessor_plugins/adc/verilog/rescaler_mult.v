@@ -3,10 +3,11 @@
 // Engineer:        ND, AE
 //
 // Create Date:     20.10.2026, 18:06:32
+// Last Change:     13.12.2026, 15:40:00
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Data Rescaler Function for Time Series Analysis (using multiplier)
 // Target Devices:  FPGA
-// Tool Versions:   1v1
+// Tool Versions:   1v2
 // Processing:      Data applied on posedge CLK_SYS
 // Dependencies:    None
 //
@@ -14,14 +15,16 @@
 // Improvements:    None
 // Mapping:         q = clip(((x * SCALE_MULT + 2**(SCALE_SHIFT-1)) >> SCALE_SHIFT) + ZERO_POINT)
 //                  Rounding half-up, the rounding offset and the zero point are folded into one constant (one adder).
-// Interface:       Data is accepted with IN_VALID rising (and EN), DATA_RDY is low during the calculation
-//                  and high again 1 + NUM_SAMPLES clock cycles after the input was accepted.
-//                  DATA_OUT is only valid while DATA_RDY is high (it holds intermediate values during the calculation).
 // Parameters:      BITWIDTH_IN  --> Bitwidth of input data
 //                  IS_SIGNED_IN --> Input is signed (1) or unsigned (0)
 //                  BITWIDTH_OUT --> Bitwidth of output data
 //                  IS_SIGNED_OUT--> Output is signed (1) or unsigned (0)
 //                  NUM_SAMPLES  --> Number of samples per word (sample 0 at the lowest bits)
+// Interface:       Sample interface: a rising edge of DO_CALC (with EN) takes DATA_IN. DATA_VALID is high for one
+//                  cycle when DATA_OUT is new, DATA_OUT holds its value until the next accepted DO_CALC.
+//                  DATA_IN is taken in the cycle of DO_CALC. DO_CALC is ignored while a word is calculated.
+//                  Latency: 1 clock cycle for NUM_SAMPLES = 1, else NUM_SAMPLES + 1 clock cycles.
+//                  For NUM_SAMPLES > 1 DATA_OUT holds intermediate values during the calculation.
 //////////////////////////////////////////////////////////////////////////////////
 
 
@@ -35,10 +38,10 @@ module RESCALER_MULT #(
     input wire                                  CLK_SYS,
     input wire                                  RSTN,
     input wire                                  EN,
-    input wire                                  IN_VALID,
+    input wire                                  DO_CALC,
     input wire [NUM_SAMPLES* BITWIDTH_IN-1:0]   DATA_IN,
-    output reg [NUM_SAMPLES* BITWIDTH_OUT-1:0]  DATA_OUT,
-    output reg                                  DATA_RDY
+    output reg                                  DATA_VALID,
+    output reg [NUM_SAMPLES* BITWIDTH_OUT-1:0]  DATA_OUT
 );
 
     localparam integer ZERO_POINT = 0;
@@ -80,29 +83,23 @@ module RESCALER_MULT #(
         end
     endfunction
 
-    reg  in_valid_q;
-    reg  busy;
-    wire accept = EN && IN_VALID && !in_valid_q;
+    reg  do_calc_dly;
 
     generate
         if (NUM_SAMPLES == 1) begin : g_single
             // One sample: calculation directly from DATA_IN, no input register needed
-            always @(posedge CLK_SYS or negedge RSTN) begin
+            wire start = EN && DO_CALC && !do_calc_dly;
+
+            always @(posedge CLK_SYS) begin
                 if (!RSTN) begin
-                    in_valid_q <= 1'b0;
-                    busy       <= 1'b0;
-                    DATA_OUT   <= 0;
-                    DATA_RDY   <= 1'b0;
+                    do_calc_dly <= 1'b0;
+                    DATA_VALID  <= 1'b0;
+                    DATA_OUT    <= 0;
                 end else begin
-                    in_valid_q <= IN_VALID;
-                    if (accept) begin
+                    do_calc_dly <= DO_CALC;
+                    DATA_VALID  <= start;
+                    if (start)
                         DATA_OUT <= rescale(DATA_IN);
-                        busy     <= 1'b1;
-                        DATA_RDY <= 1'b0;
-                    end else if (busy) begin
-                        busy     <= 1'b0;
-                        DATA_RDY <= 1'b1;
-                    end
                 end
             end
         end else begin : g_multi
@@ -110,33 +107,33 @@ module RESCALER_MULT #(
             // Each sample owns a slot of WM = max(BITWIDTH_IN, BITWIDTH_OUT) bits. The input word is loaded zero-extended
             // into the slots, every cycle the lowest slot is rescaled and shifted out, the result is shifted in at the top.
             // After NUM_SAMPLES cycles slot i holds result i, so sample 0 is at the lowest bits of DATA_OUT.
-            // The slots and the counter are loaded with accept before they are used and need no reset.
+            // The slots and the counter are loaded with start before they are used and need no reset.
             localparam integer WM = (BITWIDTH_IN > BITWIDTH_OUT) ? BITWIDTH_IN : BITWIDTH_OUT;
 
             reg  [NUM_SAMPLES*WM-1:0]     slots;
             reg  [$clog2(NUM_SAMPLES)-1:0] counter;
             wire [WM-1:0]                 result = rescale(slots[BITWIDTH_IN-1:0]);
             integer k, j;
+            reg  busy;
+            wire start = EN && DO_CALC && !do_calc_dly && !busy;
 
-            always @(posedge CLK_SYS or negedge RSTN) begin
+            always @(posedge CLK_SYS) begin
                 if (!RSTN) begin
-                    in_valid_q <= 1'b0;
-                    busy       <= 1'b0;
-                    DATA_RDY   <= 1'b0;
+                    do_calc_dly <= 1'b0;
+                    busy        <= 1'b0;
+                    DATA_VALID  <= 1'b0;
                 end else begin
-                    in_valid_q <= IN_VALID;
-                    if (accept) begin
-                        busy     <= 1'b1;
-                        DATA_RDY <= 1'b0;
-                    end else if (busy) begin
-                        busy     <= (counter != NUM_SAMPLES-1);
-                        DATA_RDY <= (counter == NUM_SAMPLES-1);
-                    end
+                    do_calc_dly <= DO_CALC;
+                    DATA_VALID  <= busy && (counter == NUM_SAMPLES-1);
+                    if (start)
+                        busy <= 1'b1;
+                    else if (busy)
+                        busy <= (counter != NUM_SAMPLES-1);
                 end
             end
 
             always @(posedge CLK_SYS) begin
-                if (accept) begin
+                if (start) begin
                     for (k = 0; k < NUM_SAMPLES; k = k + 1)
                         slots[k*WM +: WM] <= DATA_IN[k*BITWIDTH_IN +: BITWIDTH_IN];
                     counter <= 0;
