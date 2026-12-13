@@ -3,12 +3,12 @@
 // Engineer:        AE
 // 
 // Create Date:     15.10.2024 13:26:51
-// Last Change:     12.12.2026, 16:33:19
+// Last Change:     13.12.2026, 15:40:00
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Biquad (2nd Order IIR) Filter with pipelined and parallized MAC operator
 // Target Devices:  ASIC (Using MAC_LUT for multiplication)
 //                  FPGA (Using MAC_DSP for multiplication)
-// Tool Versions:   2v3
+// Tool Versions:   2v4
 // Description:     Structure: Direct Form 1, signed integer operation
 // Processing:      Data applied on posedge clk
 // Dependencies:    mutArrayS with custom-made multiplier (for ASIC)
@@ -16,12 +16,19 @@
 // State: 	        Works!
 // Improvements:    None
 // Parameters:      BITWIDTH --> Bitwidth of input data
+// Interface:       Sample interface: a rising edge of DO_CALC (with EN) takes DATA_IN. DATA_VALID is high for one
+//                  cycle when DATA_OUT is new, DATA_OUT holds its value until the next DATA_VALID.
+//                  DATA_IN has to be stable from DO_CALC until DATA_VALID.
+//                  Latency: ceil(5 / NUM_MULT) + 5 clock cycles. DO_CALC is ignored while a sample is computed,
+//                  EN low aborts the computation, the taps are kept.
 //////////////////////////////////////////////////////////////////////////////////
 //`define USE_EXT_WEIGHTS
 //`define USE_EXT_MAC
 
 // Input values are signed integers with size of BITWIDTH (no fixed point)
 // Internal operation with signed values and all weights have fraction width of BITWIDTH-2 [-2., +2.);
+
+
 module BIQUAD_DF1#(
     parameter integer BITWIDTH = 8,
     parameter integer NUM_MULT = 1
@@ -42,15 +49,14 @@ module BIQUAD_DF1#(
 	    input wire MAC_DVALID,
 	`endif
     input wire signed [BITWIDTH-1:0] DATA_IN,
-    output wire signed [BITWIDTH-1:0] DATA_OUT,
-    output wire DVALID
+    output reg DATA_VALID,
+    output wire signed [BITWIDTH-1:0] DATA_OUT
 );
     localparam STATE_IDLE = 2'd0, STATE_MAC = 2'd1, STATE_CALC = 2'd2, STATE_TAPS = 2'd3;
     // --- Filter coefficients input (b0, b1, b2, -a1, -a2), a0 is ignored due to 1
     localparam signed [5* BITWIDTH-1:0] FILT_COEFFS = { 8'sd19 , 8'sd37, 8'sd19, 8'sd0 , -8'sd11 };
 
     //################## Internal signals ##################
-    reg first_run_done;
     reg do_calc_dly;
     reg [1:0] state;
     reg signed [BITWIDTH-1:0] tap_input [1:0], tap_output [1:0];
@@ -60,7 +66,6 @@ module BIQUAD_DF1#(
     wire signed [BITWIDTH-1:0] mac_out;
     
     assign DATA_OUT = tap_output[0];
-    assign DVALID = mac_dvalid_int && first_run_done;
    
     //################## Choosing the multiplier module ##################
     // --- Control signals and data flow to Multiplier
@@ -133,19 +138,24 @@ module BIQUAD_DF1#(
     integer i0;
     //Control-Structure
     always@(posedge CLK_SYS) begin
-        if(!(RSTN && EN)) begin
+        if(!RSTN) begin
             do_calc_dly <= 1'd0;
             state <= STATE_IDLE;
-            first_run_done <= 1'd0;
+            DATA_VALID <= 1'd0;
             for(i0 = 0; i0 < 2; i0 = i0 + 1) begin
                 tap_input[i0] <= 'd0;
                 tap_output[i0] <= 'd0;
             end
+        end else if(!EN) begin
+            do_calc_dly <= DO_CALC;
+            state <= STATE_IDLE;
+            DATA_VALID <= 1'd0;
         end else begin
             do_calc_dly <= DO_CALC;
+            DATA_VALID <= (state == STATE_TAPS);
             case(state)
                 STATE_IDLE: begin
-                    state = (DO_CALC && !do_calc_dly) ? STATE_MAC : STATE_IDLE;
+                    state <= (DO_CALC && !do_calc_dly) ? STATE_MAC : STATE_IDLE;
                 end
                 STATE_MAC: begin
                     state <= (!mac_dvalid_int) ? STATE_CALC : STATE_MAC;
@@ -158,7 +168,6 @@ module BIQUAD_DF1#(
                     tap_input[1] <= tap_input[0];
                     tap_output[0] <= mac_out;
                     tap_output[1] <= tap_output[0];
-                    first_run_done <= 1'd1;
                     state <= STATE_IDLE;
                 end
             endcase

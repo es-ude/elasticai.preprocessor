@@ -3,15 +3,17 @@ from math import ceil
 import cocotb
 import numpy as np
 import pytest
-from cocotb.clock import Clock
-from cocotb.triggers import FallingEdge, RisingEdge
-from cocotb.utils import get_sim_time
 
 import elasticai.preprocessor_plugins.mac as mac
 import elasticai.preprocessor_plugins.multipliers as mult
 from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.filter import Filtering, FilterSettings, FilterTargets
-from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
+from elasticai.preprocessor.testing import (
+    CocotbTestFixture,
+    calc_sample,
+    eai_testbench,
+    start_sample_module,
+)
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 from elasticai.preprocessor_plugins.filter_data.utils import load_and_plugin
 
@@ -67,62 +69,16 @@ async def filter_biquad(
     data: list[int],
     check: list[int],
 ):
-    period_clk = 5
-    # --- Control signals
-    dut.CLK_SYS.value = 0
-    dut.RSTN.value = 0
-    dut.EN.value = 0
-    dut.DO_CALC.value = 0
-    dut.DATA_IN.value = 0
-    # --- Start clock and making reset
-    cocotb.start_soon(Clock(dut.CLK_SYS, period_clk, unit="ns").start())
-    for _ in range(8):
-        await RisingEdge(dut.CLK_SYS)
-    for idx in range(4):
-        await RisingEdge(dut.CLK_SYS)
-        dut.RSTN.value = idx % 2
-        await RisingEdge(dut.CLK_SYS)
-    dut.RSTN.value = 1
-    for _ in range(2):
-        await RisingEdge(dut.CLK_SYS)
-    await FallingEdge(dut.CLK_SYS)
+    latency = ceil(5 / num_mult) + 5
+    await start_sample_module(dut)
 
-    # Set Data on Trigger
-    dut.EN.value = 1
-    assert dut.DVALID.value == 0
-    for _ in range(8):
-        await RisingEdge(dut.CLK_SYS)
-
-    await RisingEdge(dut.CLK_SYS)
-    assert dut.DVALID.value == 0
-
-    data_out = list()
+    data_out = []
     for val in data:
-        dut.DATA_IN.value = val
-        dut.DO_CALC.value = 1
-        t1 = get_sim_time("ns")
-        await RisingEdge(dut.CLK_SYS)
-        dut.DO_CALC.value = 0
-        await RisingEdge(dut.CLK_SYS)
-
-        await RisingEdge(dut.DVALID)
-        assert dut.DVALID.value == 1
-        t2 = get_sim_time("ns")
-
-        await RisingEdge(dut.CLK_SYS)
-        run_time = t2 - t1
-        assert run_time in [
-            period_clk * (ceil(5 / num_mult) + 5),
-            period_clk * (ceil(5 / num_mult) + 3),
-            period_clk * (ceil(5 / num_mult) + 2),
-        ]
-        data_out.append(dut.DATA_OUT.value.to_signed())
-        await RisingEdge(dut.CLK_SYS)
+        data_out.append((await calc_sample(dut, val, latency)).to_signed())
 
     if not data == check:
-        # plot_results(data_in=data, data_out=data_out[1:], data_check=check[:-1])
-        # DATA_OUT is delayed by one sample, the model is bit-exact (incl. rounding half up)
-        assert data_out[1:] == check[:-1]
+        # the model is bit-exact (incl. rounding half up)
+        assert data_out == check, f"DATA_OUT: {data_out}, expected: {check}"
 
 
 @pytest.mark.simulation
