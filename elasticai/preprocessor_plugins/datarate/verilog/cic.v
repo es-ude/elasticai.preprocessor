@@ -3,11 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     08.06.2022 18:22:50
-// Last Change:     13.12.2026, 10:12:00
+// Last Change:     13.12.2026, 15:40:00
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Cascaded Integrator Comb Filter for Data Rate Decimation of input streaming data
 // Target Devices:  ASIC / FPGA
-// Tool Versions:   1v1
+// Tool Versions:   1v2
 // Processing:      Data applied on posedge clk
 // Dependencies:    (DEC < 128), Delta Bitwidth Gain = N_DEC * log2(N_DEC)
 //
@@ -19,6 +19,11 @@
 //                  DATA_IN has one additional bit and is signed: connect {1'b0, data} for unsigned
 //                  data (Verilog does this for unsigned signals) and copy the sign bit for signed data
 // Information:     https://www.dsprelated.com/showarticle/1337.php
+// Interface:       Sample interface: a rising edge of DO_CALC (with EN) takes DATA_IN. DATA_VALID is high for one
+//                  cycle when DATA_OUT is new, DATA_OUT holds its value until the next DATA_VALID.
+//                  DATA_IN has to be stable from DO_CALC until DATA_VALID.
+//                  Latency: 2 clock cycles. DATA_VALID and DATA_OUT only for every DEC_RATE-th sample (the first
+//                  one included). EN low clears the filter.
 //////////////////////////////////////////////////////////////////////////////////
 
 
@@ -28,12 +33,12 @@ module FILTER_CIC#(
     parameter N_DEC = 4'd2
  )(
     input wire               				CLK_SYS,
-    input wire                              CLK_SMP,
     input wire               				RSTN,
     input wire                              EN,
+    input wire                              DO_CALC,
     input wire signed [BITWIDTH:0]                    DATA_IN,
-    output wire signed [BITWIDTH+N_DEC*$clog2(DEC_RATE):0] DATA_OUT,
-    output wire 			 				DEC_CLK
+    output reg                              DATA_VALID,
+    output wire signed [BITWIDTH+N_DEC*$clog2(DEC_RATE):0] DATA_OUT
 );
 
     localparam BIT_OVR = N_DEC*$clog2(DEC_RATE);
@@ -62,20 +67,20 @@ module FILTER_CIC#(
     endgenerate
 
     // Control signals
-    reg shift_clk_hgh;
+    reg do_calc_dly;
     reg [$clog2(DEC_RATE):0] count;
     reg v_comb;
     wire do_dec;
 
-    assign do_dec = CLK_SMP && !shift_clk_hgh;
-    assign DEC_CLK = v_comb;
+    assign do_dec = DO_CALC && !do_calc_dly;
     assign DATA_OUT = dout;
 
     integer i0;
     always@(posedge CLK_SYS) begin
         if(!EN || !RSTN) begin
             count <= 'd0;
-            shift_clk_hgh <= 'd0;
+            do_calc_dly <= 'd0;
+            DATA_VALID <= 'd0;
             for (i0 = 0; i0 < N_DEC; i0 = i0 + 'd1) begin
                 dhigh[i0] <= 'd0;
                 dlow[i0] <= 'd0;
@@ -83,7 +88,8 @@ module FILTER_CIC#(
             dout <= 'd0;
             v_comb <= 1'd0;
         end else begin
-            shift_clk_hgh <= CLK_SMP;
+            do_calc_dly <= DO_CALC;
+            DATA_VALID <= v_comb;
 
             if (do_dec) begin
                 v_comb <= (count == 'd0) ? 1'b1 : 1'b0;

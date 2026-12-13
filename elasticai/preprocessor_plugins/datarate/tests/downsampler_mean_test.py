@@ -1,12 +1,15 @@
 import cocotb
 import numpy as np
 import pytest
-from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles
 
 from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.downsampling import DownSampling, DownSamplingSettings, DownSamplingTargets
-from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
+from elasticai.preprocessor.testing import (
+    CocotbTestFixture,
+    apply_sample,
+    eai_testbench,
+    start_sample_module,
+)
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 from elasticai.preprocessor_plugins.datarate.utils import load_and_plugin
 
@@ -22,45 +25,24 @@ async def downsampler_mean_access(
     num_dsr: int,
     exact: bool = False,
 ):
-    period = 10
-    dut.CLK_SYS.value = 0
-    dut.RSTN.value = 0
-    dut.EN.value = 0
-    dut.IN_VALID.value = 0
-    dut.DATA_IN.value = 0
-
-    cocotb.start_soon(Clock(dut.CLK_SYS, period, unit="ns").start())
-    for _ in range(2):
-        dut.RSTN.value = 0
-        await ClockCycles(dut.CLK_SYS, 4)
-        dut.RSTN.value = 1
-        await ClockCycles(dut.CLK_SYS, 4)
-    dut.EN.value = 1
-    await ClockCycles(dut.CLK_SYS, 2)
+    await start_sample_module(dut)
 
     data_out = []
     for idx, sample in enumerate(sig_in):
-        dut.DATA_IN.value = sample
-        dut.IN_VALID.value = 1
-        await ClockCycles(dut.CLK_SYS, 2)
-        dut.IN_VALID.value = 0
-
-        if dut.DATA_RDY.value:
-            if is_signed:
-                data_out.append(dut.DATA_OUT.value.to_signed())
-            else:
-                data_out.append(dut.DATA_OUT.value.to_unsigned())
-        await ClockCycles(dut.CLK_SYS, 4)
+        result = await apply_sample(dut, sample)
+        is_last = idx % num_dsr == num_dsr - 1
+        assert (result is not None) == is_last, f"DATA_VALID of sample {idx}"
+        if result is not None:
+            assert result[0] == 2, f"latency of sample {idx} is {result[0]}"
+            data_out.append(result[1].to_signed() if is_signed else result[1].to_unsigned())
 
     if exact:
-        passed = data_out[1:] == check
+        passed = data_out == check
     else:
-        passed = all([meas in [true - 1, true, true + 1] for meas, true in zip(check, data_out[1:])])
-    if not passed:
-        print("Input:", sig_in)
-        print("Output:", data_out[1:])
-        print("Check:", check)
-    assert passed
+        passed = len(data_out) >= len(check) and all(
+            abs(out - exp) <= 1 for out, exp in zip(data_out, check)
+        )
+    assert passed, f"Input: {sig_in}, output: {data_out}, expected: {check}"
 
 
 @pytest.mark.simulation
@@ -206,8 +188,7 @@ def test_quant_equal(
     sig_in = np.random.default_rng(5).integers(
         arith.minimum_as_integer, arith.maximum_as_integer + 1, size=20 * num_dsr
     )
-    # the block delivers the mean of block k with the first sample of block k+1
-    check = dut.forward_quant(sig_in, bitwidth, is_signed).tolist()[:-1]
+    check = dut.forward_quant(sig_in, bitwidth, is_signed).tolist()
 
     backup = cocotb_test_fixture.get_artifact_dir()
     with temporary_directory(backup) as tmpdir:

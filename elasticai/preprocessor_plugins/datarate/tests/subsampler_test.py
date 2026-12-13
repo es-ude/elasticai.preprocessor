@@ -1,12 +1,15 @@
 import cocotb
 import numpy as np
 import pytest
-from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles
 
 from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.downsampling import DownSampling, DownSamplingSettings, DownSamplingTargets
-from elasticai.preprocessor.testing import CocotbTestFixture, eai_testbench
+from elasticai.preprocessor.testing import (
+    CocotbTestFixture,
+    apply_sample,
+    eai_testbench,
+    start_sample_module,
+)
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 from elasticai.preprocessor_plugins.datarate.utils import load_and_plugin
 
@@ -16,43 +19,17 @@ from elasticai.preprocessor_plugins.datarate.utils import load_and_plugin
 async def subsampler_access(
     dut, sig_in: list[int], check: list[int], bitwidth: int, num_dsr: int, index: int, is_signed: bool
 ):
-    period = 10
-    dut.CLK_SYS.value = 0
-    dut.RSTN.value = 0
-    dut.EN.value = 0
-    dut.IN_VALID.value = 0
-    dut.DATA_IN.value = 0
-
-    cocotb.start_soon(Clock(dut.CLK_SYS, period, unit="ns").start())
-    for _ in range(2):
-        dut.RSTN.value = 0
-        await ClockCycles(dut.CLK_SYS, 4)
-        dut.RSTN.value = 1
-        await ClockCycles(dut.CLK_SYS, 4)
-    dut.EN.value = 1
-    await ClockCycles(dut.CLK_SYS, 2)
+    await start_sample_module(dut)
 
     data_out = []
     for idx, sample in enumerate(sig_in):
-        dut.DATA_IN.value = sample
-        dut.IN_VALID.value = 1
-        await ClockCycles(dut.CLK_SYS, 2)
-        dut.IN_VALID.value = 0
+        result = await apply_sample(dut, sample)
+        assert (result is not None) == (idx % num_dsr == index), f"DATA_VALID of sample {idx}"
+        if result is not None:
+            assert result[0] == 1, f"latency of sample {idx} is {result[0]}"
+            data_out.append(result[1].to_signed() if is_signed else result[1].to_unsigned())
 
-        if dut.DATA_RDY.value:
-            assert idx % num_dsr == index
-            if is_signed:
-                data_out.append(dut.DATA_OUT.value.to_signed())
-            else:
-                data_out.append(dut.DATA_OUT.value.to_unsigned())
-        await ClockCycles(dut.CLK_SYS, 4)
-
-    passed = data_out == check
-    if not passed:
-        print("Input:", sig_in)
-        print("Output:", data_out)
-        print("Check:", check)
-    assert passed
+    assert data_out == check, f"Input: {sig_in}, output: {data_out}, expected: {check}"
 
 
 @pytest.mark.simulation
