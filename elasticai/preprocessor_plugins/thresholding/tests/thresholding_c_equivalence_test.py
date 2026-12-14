@@ -77,11 +77,10 @@ def test_generated_thresholding_c_matches_python_frame(
     backup = get_path_to_project("build_test") / f"build_{c_name}"
     with temporary_directory(backup) as tmpdir:
         output_dir = tmpdir / "src"
+        thresholder.set_input_format(bitwidth, is_signed)
         thresholder.create_design(
             id="0",
             target=target,
-            total_bitwidth=bitwidth,
-            is_signed=is_signed,
             path2save=output_dir,
         )
 
@@ -95,7 +94,12 @@ def test_generated_thresholding_c_matches_python_frame(
         )
         loader.load()
 
-        expected_all = thresholder.forward_float(data).astype(numpy_dtype)
+        if method == ThresholdTargets.Welford:
+            expected_all = thresholder.forward_float(data).astype(numpy_dtype)
+        else:
+            # the integer model is bit-exact to the hardware
+            codes = data.astype(np.int64)
+            expected_all = thresholder.forward_quant(codes, bitwidth, is_signed).astype(numpy_dtype)
         ffi = loader.ffi()
         out = ffi.new(f"{c_type}[1]")
         c_results = []
