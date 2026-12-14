@@ -17,56 +17,53 @@ pytestmark = pytest.mark.skipif(which("cc") is None, reason="requires a C compil
 
 
 def _settings(
-    method: RescalerTargets, total_bits: int, is_signed: bool, scale_pow2: bool
+    method: RescalerTargets, total_bits: int, is_signed: bool, use_uprounding: bool = True
 ) -> RescalerSettings:
     return RescalerSettings(
         method=method,
         total_bits=total_bits,
         frac_bits=0,
         is_signed=is_signed,
-        scale_safe=1.0,
-        scale_pow2=scale_pow2,
+        use_uprounding=use_uprounding,
     )
 
 
 ADC_CONFIGS = [
-    pytest.param(
-        _settings(RescalerTargets.FxP, 8, True, True), 16, True, "signed char", id="fxp_int8_pow2"
-    ),
+    pytest.param(_settings(RescalerTargets.FxP, 8, True, True), 16, True, "signed char", id="fxp_int8"),
     pytest.param(
         _settings(RescalerTargets.IntSym, 8, False, True),
         16,
         True,
         "unsigned char",
-        id="sym_uint8_from_int16_pow2",
+        id="sym_uint8_from_int16",
     ),
     pytest.param(
         _settings(RescalerTargets.IntSym, 8, True, True),
         12,
         True,
         "signed char",
-        id="sym_int8_symmetric_range_pow2",
+        id="sym_int8_symmetric_range",
     ),
     pytest.param(
         _settings(RescalerTargets.IntAsym, 12, True, True),
         8,
         False,
         "signed short",
-        id="asym_int12_from_uint8_left_shift_pow2",
+        id="asym_int12_from_uint8_left_shift",
     ),
     pytest.param(
         _settings(RescalerTargets.IntAsym, 8, False, False),
         16,
         False,
         "unsigned char",
-        id="asym_uint8_float_scale",
+        id="asym_uint8_best_scale",
     ),
     pytest.param(
         _settings(RescalerTargets.IntSym, 12, True, False),
         16,
         True,
         "signed short",
-        id="sym_int12_float_scale",
+        id="sym_int12_best_scale",
     ),
     # 32 bit input: the integer path needs a 64 bit accumulator
     pytest.param(
@@ -74,15 +71,15 @@ ADC_CONFIGS = [
         32,
         True,
         "signed char",
-        id="sym_int8_from_int32_pow2_int64",
+        id="sym_int8_from_int32_int64",
     ),
-    # widest output of the float32 path
+    # wide output
     pytest.param(
         _settings(RescalerTargets.IntAsym, 24, True, False),
         16,
         True,
         "int",
-        id="asym_int24_float_scale",
+        id="asym_int24_best_scale",
     ),
 ]
 
@@ -99,9 +96,7 @@ def _py_adc(settings: RescalerSettings) -> int:
 
 
 def test_build_adc_quant_generates_c_files(tmp_path: Path) -> None:
-    settings = RescalerSettings(
-        method=RescalerTargets.FxP, total_bits=12, frac_bits=0, is_signed=True, scale_safe=1.0
-    )
+    settings = RescalerSettings(method=RescalerTargets.FxP, total_bits=12, frac_bits=0, is_signed=True)
     build_rescaler(settings=settings, path2save=tmp_path, id="0", bitwidth_input=8)
     assert (tmp_path / "rescaler_template.h").exists()
     assert (tmp_path / "rescaler_0.h").exists()
@@ -153,19 +148,6 @@ def test_int_path_constants_and_accumulator_type(tmp_path: Path) -> None:
         _int_macro(tmp_path / "g", settings, 32, True, shift=-40, zero_point=0.0)
 
 
-def test_float_path_constants_and_limits(tmp_path: Path) -> None:
-    settings = _settings(RescalerTargets.IntSym, 8, False, False)
-    macro = _int_macro(tmp_path / "a", settings, 16, True, scaling_factor=0.5, zero_point=128.4)
-    assert macro == "DEF_RESCALER_FLOAT_IMPL(0, int16_t, uint8_t, 0, 255, 0.5f, 128)"
-    # float32 has a 24 bit mantissa: wider outputs need a power-of-two scale
-    wide = _settings(RescalerTargets.IntAsym, 25, True, False)
-    with pytest.raises(ValueError):
-        _int_macro(tmp_path / "b", wide, 16, True, scaling_factor=3.0)
-    assert "int32_t" in _int_macro(
-        tmp_path / "c", _settings(RescalerTargets.IntAsym, 24, True, False), 16, True, scaling_factor=3.0
-    )
-
-
 @pytest.mark.simulation
 @pytest.mark.parametrize("settings,bitwidth_in,is_signed_in,c_type", ADC_CONFIGS)
 def test_adc_c_matches_python(
@@ -195,7 +177,6 @@ def test_adc_c_matches_python(
             id="0",
             define_path=".",
             bitwidth_input=bitwidth_in,
-            scaling_factor=dut._scaling_factor,
             zero_point=dut._zero_point,
             is_signed_in=is_signed_in,
             shift=hw.shift,
@@ -226,14 +207,10 @@ def test_adc_c_matches_python(
         )
         data_py = dut.forward_float(x=data_in.astype(dtype_in))
         data_hw = dut.eval().forward_quant(data_in.astype(dtype_in), bitwidth_in, is_signed_in)
-        tolerance = 0 if settings.scale_pow2 else 1
         for idx, (inp, outp, outp_hw) in enumerate(zip(data_in, data_py, data_hw)):
             ready = calc_adc(int(inp), out)
             assert ready
             c_value = int(out[0])
             expected = int(round(float(outp) / settings.lsb))
             case = f"index={idx}: input={inp}, python={expected}, hw model={int(outp_hw)}, c={c_value}"
-            assert abs(c_value - expected) <= tolerance, case
-            # the multiplier of the hardware model has 16 bit, so it is only precise for outputs up to 16 bit
-            if settings.scale_pow2 or settings.total_bits <= 16:
-                assert abs(c_value - int(outp_hw)) <= tolerance, case
+            assert c_value == expected == int(outp_hw), case

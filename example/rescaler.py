@@ -58,11 +58,10 @@ def plot_hist_flat(
 def process_data(data: Data, path2build: Path | None = None) -> Data:
     sets = RescalerSettings(
         method=RescalerTargets.IntSym,
-        scale_safe=1.0,
         total_bits=8,
         frac_bits=6,
         is_signed=False,
-        scale_pow2=False,
+        use_uprounding=True,
     )
 
     tdata = np.rint(np.asarray(data.data, dtype=float)).astype(np.int64)
@@ -71,7 +70,7 @@ def process_data(data: Data, path2build: Path | None = None) -> Data:
     dut(DataTransient(data=tdata, sampling_rate=data.sampling_rate))
     dut.eval()
     hw = dut.get_hw_params()
-    print(f"scale = mult / 2**mult_shift = {hw.mult} / 2**{hw.mult_shift} (shift = {hw.shift}), zero point = {hw.zero_point}")
+    print(f"scale = 2**{hw.shift}, zero point = {hw.zero_point}")
 
     cdata = [dut(DataTransient(data=hdata, sampling_rate=data.sampling_rate)).data for hdata in tdata]
     out_rate = data.sampling_rate
