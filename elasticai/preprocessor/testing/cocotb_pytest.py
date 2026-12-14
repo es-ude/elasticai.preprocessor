@@ -203,7 +203,7 @@ class CocotbTestFixture:
          - `verilog/*.v` to add all files ending with `.v`
            in the verilog folder
 
-         - `**/*.vhdl` to recursively add all files ending with `.vhdl`.
+         - `**/*.v` to recursively add all files ending with `.v`.
         """
         return self.clear_srcs().add_srcs_from_dir(path, glob_pattern)
 
