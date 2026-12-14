@@ -106,4 +106,8 @@ def test_call_uses_sampling_rate_of_input(method: TransformationTargets) -> None
 
 def test_create_design_not_implemented(tmp_path: Path) -> None:
     with pytest.raises(NotImplementedError):
-        make_transformation().create_design(id="0", target="mcu", path2save=tmp_path, total_bitwidth=8)
+        make_transformation().set_input_format(8, True).create_design(
+            id="0",
+            target="mcu",
+            path2save=tmp_path,
+        )

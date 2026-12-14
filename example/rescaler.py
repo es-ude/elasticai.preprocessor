@@ -71,7 +71,7 @@ def process_data(data: Data, path2build: Path | None = None) -> Data:
     dut(DataTransient(data=tdata, sampling_rate=data.sampling_rate))
     dut.eval()
     hw = dut.get_hw_params()
-    print(f"scale = {dut.scaling_factor} (shift = {hw.shift}), zero point = {hw.zero_point}")
+    print(f"scale = mult / 2**mult_shift = {hw.mult} / 2**{hw.mult_shift} (shift = {hw.shift}), zero point = {hw.zero_point}")
 
     cdata = [dut(DataTransient(data=hdata, sampling_rate=data.sampling_rate)).data for hdata in tdata]
     out_rate = data.sampling_rate
@@ -81,13 +81,10 @@ def process_data(data: Data, path2build: Path | None = None) -> Data:
         for target in ["mcu", "fpga"]:
             path2save = path2build / target
             path2save.mkdir(parents=True, exist_ok=True)
-            dut.create_design(
+            dut.set_input_format(total_bits=bits_in, is_signed=True).create_design(
                 id="0",
                 target=target,
                 path2save=path2save,
-                total_bitwidth=bits_in,
-                frac_bitwidth=sets.frac_bits,
-                is_signed=True,
             )
 
     return Data(
@@ -101,7 +98,7 @@ def process_data(data: Data, path2build: Path | None = None) -> Data:
 if __name__ == "__main__":
     data_orig = load_smatable_data(
         path2data=get_path_to_project() / "smatable-data" / "raw-data" / "sub-P001" / "ses-S001/knock/sub-P001_ses-S001_task-Default_run-001_knock.xdf",
-        offset = 0* 0.05
+        offset = 0.05
     )
     adc_lsb = 2** 17 / 1.65 * 40
     data_adc = deepcopy(data_orig)

@@ -112,9 +112,9 @@ def test_build_equal(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, dec_
     with temporary_directory(backup) as tmpdir:
         build_dir = tmpdir / "verilog"
 
+        dut.set_input_format(bitwidth, True)
         dut.create_design(
             target="fpga",
-            total_bitwidth=bitwidth,
             id="1",
             path2save=build_dir,
         )
@@ -146,9 +146,9 @@ def test_build_signed(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, dec
     with temporary_directory(backup) as tmpdir:
         build_dir = tmpdir / "verilog"
 
+        dut.set_input_format(bitwidth, True)
         dut.create_design(
             target="fpga",
-            total_bitwidth=bitwidth,
             id="2",
             path2save=build_dir,
         )

@@ -189,13 +189,11 @@ def test_codesign(
     with temporary_directory(backup) as tmpdir:
         build_dir = tmpdir / "verilog"
 
+        dut.set_input_format(bitwidth_in, is_signed_in)
         dut.create_design(
             id="0",
             target="fpga",
             path2save=build_dir,
-            total_bitwidth=bitwidth_in,
-            frac_bitwidth=0,
-            is_signed=is_signed_in,
         )
         assert (build_dir / "rescaler_pow2_0.v").exists()
 

@@ -170,7 +170,7 @@ def test_sequential_stages_run_and_create(
     backup = get_path_to_project() / "build_test" / f"seq_stage_{num_stages}"
     with temporary_directory(backup) as tmpdir:
         path2build = Path(tmpdir).absolute()
-        pipeline[0]._store_format(16, False)
+        pipeline[0].set_input_format(16, False)
         sets1 = CreateSequentialSettings(
             target=BuildPlatformTargets.Workstation,
             path2build=path2build,
@@ -207,7 +207,7 @@ def test_sequential_stages_mixed_run_and_create(data_in: np.ndarray, fs: float) 
     backup = get_path_to_project() / "build_test" / "seq_mixed"
     with temporary_directory(backup) as tmpdir:
         path2build = Path(tmpdir).absolute()
-        pipeline[0]._store_format(16, False)
+        pipeline[0].set_input_format(16, False)
         sets1 = CreateSequentialSettings(
             target=BuildPlatformTargets.FPGA,
             path2build=path2build,
@@ -225,25 +225,21 @@ def test_sequential_stages_mixed_run_and_create(data_in: np.ndarray, fs: float) 
 def test_sequential_train_eval_propagates_to_modules() -> None:
     modules = [Amplifier(settings=SettingsAmplifier(gain=1.0)) for _ in range(3)]
     pipeline = PreprocessingSequential(*modules)
-    assert pipeline.training is True
-    assert all(module.training for module in modules)
+    assert all(module._training for module in modules)
 
     assert pipeline.eval() is pipeline
-    assert pipeline.training is False
-    assert not any(module.training for module in modules)
+    assert not any(module._training for module in modules)
 
     assert pipeline.train() is pipeline
-    assert pipeline.training is True
-    assert all(module.training for module in modules)
+    assert all(module._training for module in modules)
 
     pipeline.train(False)
-    assert not any(module.training for module in modules)
+    assert not any(module._training for module in modules)
 
 
 def test_sequential_empty_train_eval() -> None:
     pipeline = PreprocessingSequential()
     assert pipeline.eval() is pipeline
-    assert pipeline.training is False
 
 
 class Recorder(Offset):
@@ -257,13 +253,13 @@ class Recorder(Offset):
         return total_bits // 2, True
 
     def create_design(self, id: str, **settings):
-        self.built = settings["total_bitwidth"], settings["is_signed"]
+        self.built = self._design_input_format()
 
 
 def test_sequential_create_design_passes_output_format() -> None:
     modules = [Recorder(), Recorder()]
     backup = get_path_to_project() / "build_test" / "seq_format"
-    modules[0]._store_format(16, False)
+    modules[0].set_input_format(16, False)
     with temporary_directory(backup) as tmpdir:
         PreprocessingSequential(*modules).create_design(
             settings=CreateSequentialSettings(
@@ -288,10 +284,11 @@ def test_sequential_call_with_total_bits() -> None:
 
 
 class Converter(Recorder):
-    """Module which defines the input format like the ADC"""
+    """Module which sets the input format like the ADC"""
 
-    def _input_format(self) -> tuple[int, bool] | None:
-        return 12, False
+    def __init__(self) -> None:
+        super().__init__()
+        self.set_input_format(12, False)
 
 
 def test_sequential_create_design_takes_input_format_of_first_module(tmp_path: Path) -> None:

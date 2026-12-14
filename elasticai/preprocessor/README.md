@@ -41,10 +41,10 @@ out = pipeline(codes, fs, total_bits=12)  # integer input data, signed
 | `DownSampling` subsampling, simple | signed arithmetic |
 | `DownSampling` CIC | keeps the gain, signed output with `1 + num_stages * clog2(dsr)` additional bits |
 | `DownSampling` polyphase, `dsr=2` | kernel `[1, 2, 1]`, signed output with 3 additional bits |
-| `Thresholding` constant, moving average | signed arithmetic, non power of two windows round towards zero |
+| `Thresholding` constant (also median_abs, mad, rms), moving average | signed arithmetic, non power of two windows round towards zero |
 | `EventDetection.get_events_quant` | unsigned hysteresis wraps below `THR_OFF` |
 | `WindowSequencer` sequence, sliding | windows always slide (the overlap is used) |
-| `Rescaler` | `forward_hw` |
+| `Rescaler` | integer multiply, shift and zero point |
 | all others (no design) | float, rounded (half up) and saturated |
 | `DataNormalization`, `EventPreprocessor` | output is float again |
 
@@ -55,9 +55,10 @@ Known limits of the designs, which the models reproduce (a warning is logged):
 
 Absolute values in the settings (e.g. `thr_val`) are given in codes if the input is quantized.
 
-Every module remembers the input format of its last quantized run, `create_design` uses it: `total_bitwidth` and
-`is_signed` can be omitted, `CreateSequentialSettings` only takes `target` and `path2build`. In eval mode the format
-is fixed, a run with another one raises an error. `ConversionResampler` defines the format by its settings.
+Every module remembers the input format of its last quantized run, `create_design` uses it. Without a run it is set
+with `set_input_format(total_bits, is_signed)`. `CreateSequentialSettings` only takes `target` and `path2build`.
+In eval mode the format is fixed, a run with another one raises an error. `ConversionResampler` defines the format
+by its settings.
 
 ## Methods for Data Adaption / Augmentation
 The following layers are used to generate data signals in order to fed-in in the pre-processing pipeline or other use-cases.

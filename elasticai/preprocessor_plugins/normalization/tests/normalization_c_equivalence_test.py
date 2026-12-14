@@ -24,7 +24,12 @@ INTEGER_CONFIGS = [
 def test_create_design_generates_minmax_c_files(tmp_path: Path, target: str) -> None:
     sets = DataNormalizationSettings(method=DataNormalizationTargets("minmax"), peak_mode=2)
     normalizer = DataNormalization(settings=sets)
-    normalizer.create_design(target=target, total_bitwidth=8, id="0", path2save=tmp_path, is_signed=True)
+    normalizer.set_input_format(8, True)
+    normalizer.create_design(
+        target=target,
+        id="0",
+        path2save=tmp_path,
+    )
 
     assert (tmp_path / "normalization_minmax_0.c").exists()
     assert (tmp_path / "normalization_minmax_0.h").exists()
@@ -35,7 +40,12 @@ def test_create_design_generates_minmax_c_files(tmp_path: Path, target: str) -> 
 def test_create_design_generates_zscore_c_files(tmp_path: Path, target: str) -> None:
     sets = DataNormalizationSettings(method=DataNormalizationTargets("zscore"), peak_mode=2)
     normalizer = DataNormalization(settings=sets)
-    normalizer.create_design(target=target, total_bitwidth=8, id="0", path2save=tmp_path, is_signed=True)
+    normalizer.set_input_format(8, True)
+    normalizer.create_design(
+        target=target,
+        id="0",
+        path2save=tmp_path,
+    )
 
     assert (tmp_path / "normalization_zscore_0.c").exists()
     assert (tmp_path / "normalization_zscore_0.h").exists()
@@ -47,7 +57,8 @@ def test_create_design_rejects_unknown_target(tmp_path: Path) -> None:
     normalizer = DataNormalization(settings=sets)
 
     with pytest.raises(ValueError, match="Target unknown is not supported"):
-        normalizer.create_design(target="unknown", total_bitwidth=8, id="0", path2save=tmp_path)
+        normalizer.set_input_format(8, True)
+        normalizer.create_design(target="unknown", id="0", path2save=tmp_path)
 
 
 def test_create_design_rejects_fpga_target(tmp_path: Path) -> None:
@@ -55,7 +66,8 @@ def test_create_design_rejects_fpga_target(tmp_path: Path) -> None:
     normalizer = DataNormalization(settings=sets)
 
     try:
-        normalizer.create_design(target="fpga", total_bitwidth=8, id="0", path2save=tmp_path)
+        normalizer.set_input_format(8, True)
+        normalizer.create_design(target="fpga", id="0", path2save=tmp_path)
     except NotImplementedError:
         assert True
     else:
@@ -67,7 +79,8 @@ def test_create_design_rejects_other_normalization_methods(tmp_path: Path) -> No
     normalizer = DataNormalization(settings=sets)
 
     try:
-        normalizer.create_design(target="mcu", total_bitwidth=8, id="0", path2save=tmp_path)
+        normalizer.set_input_format(8, True)
+        normalizer.create_design(target="mcu", id="0", path2save=tmp_path)
     except NotImplementedError:
         assert True
     else:
@@ -79,7 +92,8 @@ def test_create_design_rejects_other_peak_modes(tmp_path: Path) -> None:
     normalizer = DataNormalization(settings=sets)
 
     try:
-        normalizer.create_design(target="mcu", total_bitwidth=8, id="0", path2save=tmp_path)
+        normalizer.set_input_format(8, True)
+        normalizer.create_design(target="mcu", id="0", path2save=tmp_path)
     except NotImplementedError:
         assert True
     else:
@@ -97,8 +111,11 @@ def test_generated_minmax_c_matches_python_frames(
     sets = DataNormalizationSettings(method=DataNormalizationTargets("minmax"), peak_mode=2)
     normalizer = DataNormalization(settings=sets)
     output_dir = tmp_path / "src"
+    normalizer.set_input_format(bitwidth, True)
     normalizer.create_design(
-        target="mcu", total_bitwidth=bitwidth, id="0", path2save=output_dir, is_signed=True
+        target="mcu",
+        id="0",
+        path2save=output_dir,
     )
 
     adapter = tmp_path / "adapter.h"
@@ -149,8 +166,11 @@ def test_generated_zscore_c_matches_python_frames(
     sets = DataNormalizationSettings(method=DataNormalizationTargets("zscore"), peak_mode=2)
     normalizer = DataNormalization(settings=sets)
     output_dir = tmp_path / "src"
+    normalizer.set_input_format(bitwidth, True)
     normalizer.create_design(
-        target="mcu", total_bitwidth=bitwidth, id="0", path2save=output_dir, is_signed=True
+        target="mcu",
+        id="0",
+        path2save=output_dir,
     )
 
     adapter = tmp_path / "adapter.h"
@@ -201,8 +221,11 @@ def test_generated_minmax_c_accepts_empty_frame(
     sets = DataNormalizationSettings(method=DataNormalizationTargets("minmax"), peak_mode=2)
     normalizer = DataNormalization(settings=sets)
     output_dir = tmp_path / "src"
+    normalizer.set_input_format(bitwidth, True)
     normalizer.create_design(
-        target="mcu", total_bitwidth=bitwidth, id="0", path2save=output_dir, is_signed=True
+        target="mcu",
+        id="0",
+        path2save=output_dir,
     )
 
     adapter = tmp_path / "adapter.h"
@@ -235,8 +258,11 @@ def test_generated_zscore_c_accepts_empty_frame(
     sets = DataNormalizationSettings(method=DataNormalizationTargets("zscore"), peak_mode=2)
     normalizer = DataNormalization(settings=sets)
     output_dir = tmp_path / "src"
+    normalizer.set_input_format(bitwidth, True)
     normalizer.create_design(
-        target="mcu", total_bitwidth=bitwidth, id="0", path2save=output_dir, is_signed=True
+        target="mcu",
+        id="0",
+        path2save=output_dir,
     )
 
     adapter = tmp_path / "adapter.h"

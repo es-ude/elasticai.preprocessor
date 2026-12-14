@@ -198,11 +198,9 @@ class TestDownSampling(TestCase):
         with TemporaryDirectory() as directory:
             path2save = Path(directory)
             path2save.mkdir(parents=True, exist_ok=True)
-            DownSampling(sets).create_design(
+            DownSampling(sets).set_input_format(16, True).create_design(
                 id="0",
                 target="fpga",
-                total_bitwidth=16,
-                is_signed=True,
                 path2save=path2save,
             )
             files_available = [
@@ -219,11 +217,9 @@ class TestDownSampling(TestCase):
         with TemporaryDirectory() as directory:
             path2save = Path(directory)
             path2save.mkdir(parents=True, exist_ok=True)
-            DownSampling(sets).create_design(
+            DownSampling(sets).set_input_format(16, True).create_design(
                 id="0",
                 target="fpga",
-                total_bitwidth=16,
-                is_signed=True,
                 path2save=path2save,
             )
             files_available = [
@@ -240,11 +236,9 @@ class TestDownSampling(TestCase):
         with TemporaryDirectory() as directory:
             path2save = Path(directory)
             path2save.mkdir(parents=True, exist_ok=True)
-            DownSampling(sets).create_design(
+            DownSampling(sets).set_input_format(16, True).create_design(
                 id="0",
                 target="fpga",
-                total_bitwidth=16,
-                is_signed=True,
                 path2save=path2save,
             )
             files_available = [
@@ -261,11 +255,9 @@ class TestDownSampling(TestCase):
             path2save = Path(directory)
             path2save.mkdir(parents=True, exist_ok=True)
 
-            DownSampling(sets).create_design(
+            DownSampling(sets).set_input_format(16, True).create_design(
                 id="0",
                 target="fpga",
-                total_bitwidth=16,
-                is_signed=True,
                 path2save=path2save,
             )
             files_available = [
@@ -282,11 +274,9 @@ class TestDownSampling(TestCase):
             path2save = Path(directory)
             path2save.mkdir(parents=True, exist_ok=True)
 
-            DownSampling(sets).create_design(
+            DownSampling(sets).set_input_format(16, True).create_design(
                 id="0",
                 target="asic",
-                total_bitwidth=16,
-                is_signed=True,
                 path2save=path2save,
             )
             files_available = [

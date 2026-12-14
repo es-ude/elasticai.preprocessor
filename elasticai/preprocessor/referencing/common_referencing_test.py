@@ -163,13 +163,11 @@ class CommonReferencingTest(unittest.TestCase):
 
     def test_create_design_not_implemented(self):
         with self.assertRaises(NotImplementedError):
+            self.dut.set_input_format(8, True)
             self.dut.create_design(
                 id="0",
                 target="mcu",
                 path2save=Path("."),
-                total_bitwidth=8,
-                frac_bitwidth=0,
-                is_signed=True,
             )
 
 

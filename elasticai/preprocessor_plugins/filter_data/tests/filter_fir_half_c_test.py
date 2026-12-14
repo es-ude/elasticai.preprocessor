@@ -66,9 +66,8 @@ def test_build(tmp_path: Path, target: str) -> None:
             f_type="butter",
             b_type="lowpass",
         )
-        Filtering(settings).create_design(
+        Filtering(settings).set_input_format(8, True).create_design(
             target=target,
-            total_bitwidth=8,
             id="0",
             path2save=tmpdir,
         )

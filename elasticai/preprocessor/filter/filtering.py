@@ -317,43 +317,6 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
             out = (signed + np.concatenate([np.zeros(1, dtype=np.int64), signed])[: signed.size]) >> 1
         return wrap_codes(out, total_bits, is_signed)
 
-    def filt_quantized(
-        self,
-        xin: np.ndarray,
-        total_bitwidth: int,
-        fraction_width: int,
-        is_signed: bool = True,
-    ) -> np.ndarray:
-        """Apply filter structure on transient input data
-        :param xin:                 Numpy array with transient data
-        :param total_bitwidth:      Integer with total bitwidth
-        :param fraction_width:      Integer with fraction width
-        :param is_signed:           Boolean with whether to sign the coefficients
-        :return:                    Numpy array with filtered and quantized data
-        """
-        self.define_limits(
-            bit_signed=is_signed,
-            total_bitwidth=total_bitwidth,
-            frac_bitwidth=fraction_width,
-        )
-
-        if self._settings.method == FilterTargets.FIR and self._settings.b_type == FilterBTypes.Allpass:
-            params = self.get_coeffs()
-            self._coeff_b = np.asarray(params.b)
-            self._coeff_a = np.asarray(params.a)
-        else:
-            params = self.get_coeffs_quantized(bit_size=total_bitwidth)[0]
-            self._coeff_b = np.asarray(params.b)
-            self._coeff_a = np.asarray(params.a)
-
-        if self._uses_mac_core():
-            return self._filt_mac_core(xin, total_bitwidth, fraction_width, self._coeff_b, self._coeff_a)
-        x = self._quantize_fxp(xin)
-        x = self.forward_float(x)
-        x = self._quantize_fxp(x)
-        offset = (x < 0 if not self._settings.b_type == FilterBTypes.Allpass else 0) * 2**-fraction_width
-        return x - offset
-
     def _uses_mac_core(self) -> bool:
         """True if the Verilog design of this filter computes with MAC_CORE"""
         if self._settings.method == FilterTargets.IIR:
@@ -477,11 +440,8 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
         id: str,
         target: str,
         path2save: Path,
-        total_bitwidth: int | None = None,
-        frac_bitwidth: int = 0,
-        is_signed: bool | None = None,
     ) -> None:
-        total_bitwidth, is_signed = self._design_input_format(total_bitwidth, is_signed)
+        total_bitwidth, is_signed = self._design_input_format()
         supported_targets = ["mcu", "pc", "fpga"]
         if target.lower() not in supported_targets:
             raise ValueError(f"Target {target} is not supported: only {supported_targets}")

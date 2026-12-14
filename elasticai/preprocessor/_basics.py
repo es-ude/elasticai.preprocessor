@@ -164,13 +164,8 @@ TOut = TypeVar("TOut")
 
 class PreprocessingModule(ABC, Generic[TIn, TOut]):
     _training: bool = True
-    # input format (total_bits, is_signed) of the last quantized run
-    _stored_format: tuple[int, bool] | None = None
-
-    @property
-    def training(self) -> bool:
-        """True in train mode (calibration), False in eval mode (fixed parameters)"""
-        return self._training
+    _total_bitwidth: int | None = None
+    _is_signed: bool | None = None
 
     def train(self, mode: bool = True) -> Self:
         """Switching the module between calibration (train, default) and fixed parameters (eval) like in PyTorch.
@@ -205,44 +200,25 @@ class PreprocessingModule(ABC, Generic[TIn, TOut]):
         """
         return total_bits, is_signed
 
-    def _input_format(self) -> tuple[int, bool] | None:
-        """Format of the input data if the settings of this module define it, otherwise None"""
-        return None
-
-    def _store_format(self, total_bits: int, is_signed: bool) -> None:
-        """Remembering the input format of a quantized run for create_design. Fixed in eval mode."""
-        stored = self._stored_format
-        if not self.training and stored is not None and stored != (total_bits, is_signed):
-            raise ValueError(
-                f"{self!r} is in eval mode and was run with {stored[0]} bit (signed={stored[1]}), "
-                f"got {total_bits} bit (signed={is_signed})"
-            )
-        self._stored_format = (total_bits, is_signed)
-
-    def _design_input_format(
-        self, total_bitwidth: int | None, is_signed: bool | None
-    ) -> tuple[int, bool]:
-        """Input format of the hardware design: the arguments of create_design, otherwise the format
-        defined by the settings or of the last quantized run
+    def set_input_format(self, total_bits: int, is_signed: bool) -> Self:
+        """Setting the input format for create_design without a quantized run
+        :param total_bits:  Integer with total bitwidth of the input codes
+        :param is_signed:   Boolean if the input codes are signed
+        :return:            The module itself
         """
-        known = self._input_format() or self._stored_format
-        if total_bitwidth is None:
-            if known is None:
-                raise ValueError(
-                    f"The input format of {self!r} is unknown: run it with total_bits or pass total_bitwidth"
-                )
-            total_bitwidth = known[0]
-        if is_signed is None:
-            is_signed = True if known is None else known[1]
-        if known is not None and known != (total_bitwidth, is_signed):
-            getLogger(__name__).warning(
-                "%r: design for %d bit (signed=%s), but the data format is %d bit (signed=%s)",
-                self,
-                total_bitwidth,
-                is_signed,
-                *known,
+        self._total_bitwidth = total_bits
+        self._is_signed = is_signed
+        return self
+
+    def _design_input_format(self) -> tuple[int, bool]:
+        """Input format of the hardware design: of the last quantized run or of `set_input_format`
+        :return:    Tuple with total bitwidth and signedness
+        """
+        if self._total_bitwidth is None or self._is_signed is None:
+            raise ValueError(
+                f"The input format of {self!r} is unknown: run it with total_bits or call set_input_format"
             )
-        return total_bitwidth, is_signed
+        return self._total_bitwidth, self._is_signed
 
     def forward_quant(self, x: np.ndarray, total_bits: int, is_signed: bool) -> np.ndarray:
         """Forward function for integer codes. This default computes `forward_float` in float and rounds / saturates
@@ -265,7 +241,14 @@ class PreprocessingModule(ABC, Generic[TIn, TOut]):
             return self.forward_float(x.data), None, x.is_signed
         else:
             codes = check_codes(x.data, x.total_bits, x.is_signed)
-            self._store_format(x.total_bits, x.is_signed)
+            # the input format is remembered for create_design and fixed in eval mode
+            new_format = (x.total_bits, x.is_signed) != (self._total_bitwidth, self._is_signed)
+            if not self._training and self._total_bitwidth is not None and new_format:
+                raise ValueError(
+                    f"{self!r} is in eval mode and was run with {self._total_bitwidth} bit "
+                    f"(signed={self._is_signed}), got {x.total_bits} bit (signed={x.is_signed})"
+                )
+            self.set_input_format(x.total_bits, x.is_signed)
             data = self.forward_quant(codes, x.total_bits, x.is_signed)
             total_bits, is_signed = self._output_format(x.total_bits, x.is_signed)
         return data, total_bits, is_signed
@@ -280,17 +263,12 @@ class PreprocessingModule(ABC, Generic[TIn, TOut]):
         id: str,
         target: str,
         path2save: Path,
-        total_bitwidth: int | None = None,
-        frac_bitwidth: int = 0,
-        is_signed: bool | None = None,
     ) -> None:
-        """Function for creating the hardware design of this processing module
-        :param id:              String with ID of this hardware design
-        :param target:          Target for hardware design (PC, MCU, FPGA, ASIC)
-        :param path2save:       Path to the saved hardware designs
-        :param total_bitwidth:  Integer with total bitwidth of the input (None: format of the last quantized run)
-        :param frac_bitwidth:   Integer with fraction bitwidth if FxP is applied
-        :param is_signed:       Boolean if signed integers is used (None: like the last quantized run)
-        :return:                None
+        """Function for creating the hardware design of this processing module. The input format comes from
+        the last quantized run or `set_input_format`.
+        :param id:          String with ID of this hardware design
+        :param target:      Target for hardware design (PC, MCU, FPGA, ASIC)
+        :param path2save:   Path to the saved hardware designs
+        :return:            None
         """
         ...

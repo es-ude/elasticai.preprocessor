@@ -23,8 +23,10 @@ def check_filter_c_equivalence(
     backup.mkdir(parents=True, exist_ok=True)
     with temporary_directory(backup) as tmpdir:
         output_dir = tmpdir / "src"
-        filtering.create_design(
-            target="mcu", total_bitwidth=bitwidth, id="0", path2save=output_dir, is_signed=True
+        filtering.set_input_format(bitwidth, True).create_design(
+            target="mcu",
+            id="0",
+            path2save=output_dir,
         )
 
         for file in output_dir.glob("*"):

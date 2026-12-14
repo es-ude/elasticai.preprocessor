@@ -144,8 +144,8 @@ y = dut(x)                          # fixed mapping in Python
 dut.create_design(...)              # exports exactly these parameters
 ```
 
-- In **train mode** (default, `training=True`) every call of `forward_float` extends the accumulated value range (min of the minima, max of the maxima) and calibrates before the mapping. Use the training data set, not a single window. Data of a call is mapped with the range accumulated so far, so only the output after `eval()` is consistent for all data.
-- In **eval mode** (`dut.eval()` or `dut.train(False)`) the parameters are fixed. Back to calibration with `dut.train()`; `dut.reset_calibration()` drops the accumulated range.
+- In **train mode** (default, or after `train()`) every call of `forward_float` extends the accumulated value range (min of the minima, max of the maxima) and calibrates before the mapping. Use the training data set, not a single window. Data of a call is mapped with the range accumulated so far, so only the output after `eval()` is consistent for all data.
+- In **eval mode** (`dut.eval()` or `dut.train(False)`) the parameters are fixed. Back to calibration with `dut.train()`; a calibration from scratch needs a new `Rescaler`.
 - `apply_params(scaling, bias)` sets the parameters directly (e.g. from an earlier calibration) and switches to eval mode.
 - `Rescaler(settings, update_params=False)` starts in eval mode (fixed parameters are required before the first `forward_float`, otherwise a `RuntimeError` is raised, as for `create_design`).
 - `scale_safe` (> 1.0) leaves headroom for data that was not part of the calibration.
@@ -161,11 +161,11 @@ shift > 0:  q = ((x + 2**(shift-1)) >> shift) + zero_point     (rounding half-up
 shift <= 0: q = (x << -shift) + zero_point
 ```
 
-Python (`forward_float`), the C code and the Verilog module give **identical codes**. It costs up to 50 % of the output range (the scale is only rounded up, so calibration data never clips). `Rescaler.shift` returns the exponent.
+Python (`forward_float`), the C code and the Verilog module give **identical codes**. It costs up to 50 % of the output range (the scale is only rounded up, so calibration data never clips). `get_hw_params().shift` returns the exponent.
 
 Without `scale_pow2` the scale is a float. Python and the C code (float division, rounding half-to-even) then differ at most by one code at ties, the Verilog module uses the integer approximation `mult / 2**mult_shift` of `1/scale` (`scale_mult_bits`, default 16 bit).
 
-`get_hw_params()` returns the integer parameters (`zero_point`, `mult`, `mult_shift`, `shift`, `qmin`, `qmax`), `forward_hw(x)` is a bit-accurate model of the hardware (integer arithmetic, returns the integer codes).
+`get_hw_params()` returns the integer parameters (`zero_point`, `mult`, `mult_shift`, `shift`, `qmin`, `qmax`), `forward_quant(x, total_bits, is_signed)` is a bit-accurate model of the hardware (integer arithmetic, returns the integer codes, calibrates before in train mode).
 
 ## Settings
 
@@ -179,7 +179,7 @@ Configuration is done with `RescalerSettings`:
 | `frac_bits`        | `int`             | Number of fractional bits of the output format (only `FxP`)                              |
 | `is_signed`        | `bool`            | Signed (`True`) or unsigned (`False`) **output**                                         |
 | `scale_pow2`       | `bool`            | Scale is a power of two (bit shift in hardware)                                          |
-| `is_signed_in`     | `bool \| None`    | Signed **input** of the hardware design, `None`: taken from `create_design(is_signed=)`  |
+| `is_signed_in`     | `bool \| None`    | Signed **input** of the hardware design, `None`: taken from the input format  |
 | `scale_mult_bits`  | `int`             | Multiplier width if the scale is not a power of two                                      |
 
 A default configuration (`FxP`, unsigned, 8 bits, 2 fractional bits) is available as `RescalerSettingsDefault`.
@@ -220,9 +220,9 @@ Notes:
 
 ### Hardware design generation
 
-`create_design(id, target, path2save, total_bitwidth=None, frac_bitwidth=0, is_signed=None)` exports the calibrated mapping as hardware block:
+`create_design(id, target, path2save)` exports the calibrated mapping as hardware block:
 
-Without `total_bitwidth` / `is_signed` the input format of the last quantized run is used (`dut(x)` with `total_bits`).
+The input format (`total_bitwidth`, `is_signed`) is the one of the last quantized run (`dut(x)` with `total_bits`) or is set with `set_input_format(total_bits, is_signed)`.
 
 | `target`                                                       | Output                                                                                              |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -239,5 +239,5 @@ Requirements and behaviour:
   - `scale_pow2`: integer only, `q = clip((data * mult + add) >> shift)` with the rounding offset and the zero point folded into `add`. The accumulator is `int32_t` if the value range allows it, otherwise `int64_t`. A right shift of negative values has to be an arithmetic shift (as for all common compilers).
   - other scales: `q = clip(rint(data / scale) + zero_point)` in `float` (no `double`, no 64 bit integer). `float` is exact for outputs up to 24 bit, wider outputs are rejected (`ValueError`, use `scale_pow2=True`).
   - Without an FPU (e.g. the Hazard3 RISC-V cores of the RP2350) use a power-of-two scale.
-- The Verilog blocks need no input register for one sample and fold the rounding offset and the zero point into one constant. For several samples (`NUM_SAMPLES > 1`) they work serially with one calculation unit and one shared shift register for the input word and the results (slot width `max(BITWIDTH_IN, BITWIDTH_OUT)`), so `DATA_OUT` holds intermediate values during the calculation and is valid from the `DATA_VALID` pulse until the next `DO_CALC`. The blocks use the sample interface: a rising edge of `DO_CALC` takes `DATA_IN`, `DATA_VALID` is high for one cycle (1 clock cycle later for one sample, else `NUM_SAMPLES + 1`), the reset is synchronous. `rescaler_mult` rounds half-up like `rescaler_pow2` and `Rescaler.forward_hw` (the float model `forward_float` rounds half-even, so both differ at exact ties by one code at most).
-- The Verilog blocks are tested in a codesign flow (`elasticai/preprocessor_plugins/adc/tests/rescaler_{pow2,mult}_verilog_test.py::test_codesign`): calibrated `Rescaler` -> `create_design` -> simulation (cocotb, Icarus) -> the output has to equal the bit-accurate model `Rescaler.forward_hw` (marker `simulation`).
+- The Verilog blocks need no input register for one sample and fold the rounding offset and the zero point into one constant. For several samples (`NUM_SAMPLES > 1`) they work serially with one calculation unit and one shared shift register for the input word and the results (slot width `max(BITWIDTH_IN, BITWIDTH_OUT)`), so `DATA_OUT` holds intermediate values during the calculation and is valid from the `DATA_VALID` pulse until the next `DO_CALC`. The blocks use the sample interface: a rising edge of `DO_CALC` takes `DATA_IN`, `DATA_VALID` is high for one cycle (1 clock cycle later for one sample, else `NUM_SAMPLES + 1`), the reset is synchronous. `rescaler_mult` rounds half-up like `rescaler_pow2` and `Rescaler.forward_quant` (the float model `forward_float` rounds half-even, so both differ at exact ties by one code at most).
+- The Verilog blocks are tested in a codesign flow (`elasticai/preprocessor_plugins/adc/tests/rescaler_{pow2,mult}_verilog_test.py::test_codesign`): calibrated `Rescaler` -> `create_design` -> simulation (cocotb, Icarus) -> the output has to equal the bit-accurate model `Rescaler.forward_quant` (marker `simulation`).

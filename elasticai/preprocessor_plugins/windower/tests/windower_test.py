@@ -117,9 +117,9 @@ def test_build(
     with temporary_directory(backup) as tmpdir:
         build_dir = tmpdir / "verilog"
 
+        dut.set_input_format(bitwidth, True)
         dut.create_design(
             target="fpga",
-            total_bitwidth=bitwidth,
             id="",
             path2save=build_dir,
         )
@@ -160,9 +160,9 @@ def test_sliding_build_equal(
     with temporary_directory(backup) as tmpdir:
         build_dir = tmpdir / "verilog"
 
+        dut.set_input_format(bitwidth, True)
         dut.create_design(
             target="fpga",
-            total_bitwidth=bitwidth,
             id="",
             path2save=build_dir,
         )
@@ -203,9 +203,9 @@ def test_sequence_build_equal(
     with temporary_directory(backup) as tmpdir:
         build_dir = tmpdir / "verilog"
 
+        dut.set_input_format(bitwidth, True)
         dut.create_design(
             target="fpga",
-            total_bitwidth=bitwidth,
             id="",
             path2save=build_dir,
         )

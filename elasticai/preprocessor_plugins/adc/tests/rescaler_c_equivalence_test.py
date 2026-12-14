@@ -195,8 +195,8 @@ def test_adc_c_matches_python(
             id="0",
             define_path=".",
             bitwidth_input=bitwidth_in,
-            scaling_factor=dut.scaling_factor,
-            zero_point=dut.zero_point,
+            scaling_factor=dut._scaling_factor,
+            zero_point=dut._zero_point,
             is_signed_in=is_signed_in,
             shift=hw.shift,
         )
@@ -225,7 +225,7 @@ def test_adc_c_matches_python(
             f"{'int' if is_signed_in else 'uint'}{max(8, 2 ** int(np.ceil(np.log2(bitwidth_in))))}"
         )
         data_py = dut.forward_float(x=data_in.astype(dtype_in))
-        data_hw = dut.forward_hw(data_in.astype(dtype_in))
+        data_hw = dut.eval().forward_quant(data_in.astype(dtype_in), bitwidth_in, is_signed_in)
         tolerance = 0 if settings.scale_pow2 else 1
         for idx, (inp, outp, outp_hw) in enumerate(zip(data_in, data_py, data_hw)):
             ready = calc_adc(int(inp), out)

@@ -97,11 +97,10 @@ def test_build_equal(
         dut.forward_float(
             x=np.array([0, 0, 0, 0, 0]),
         )
+        dut.set_input_format(bitwidth, True)
         dut.create_design(
             id="0",
             target="fpga",
-            total_bitwidth=bitwidth,
-            is_signed=True,
             path2save=build_dir,
         )
 

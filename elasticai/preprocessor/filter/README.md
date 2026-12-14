@@ -88,10 +88,10 @@ Notes:
 ### Quantized filtering
 
 ```python
-y_q = dut.filt_quantized(xin=x, total_bitwidth=12, fraction_width=11, is_signed=True)
+y_q = dut.forward_quant(codes, total_bits=12, is_signed=True)
 ```
 
-This emulates the hardware behaviour: the coefficients are quantized, the input and the output are quantized to the given fixed-point format, and an offset is subtracted that matches the hardware implementation (3 LSB for IIR, 1 LSB for negative samples for FIR, none for the FIR allpass).
+`forward_quant` is the integer model of the hardware (also used by `dut(x)` with `total_bits`): input and output are integer codes, the coefficients are quantized with the same bitwidth.
 
 Quantization of the coefficients (`get_coeffs_quantized`, signed):
 
@@ -99,8 +99,6 @@ Quantization of the coefficients (`get_coeffs_quantized`, signed):
 | ------ | ----------------- | ----------------- |
 | `FIR`  | `bit_size - 1`    | `[-1, 1)`         |
 | `IIR`  | `bit_size - 2`    | `[-2, 2)`         |
-
-`filt_quantized()` replaces the stored coefficients by the quantized ones (except for the FIR allpass). Subsequent calls of `forward_float()` therefore use the quantized coefficients.
 
 ### Coefficient export
 
@@ -120,9 +118,9 @@ The responses are evaluated with `scipy.signal.freqs` (analog domain).
 
 ### Hardware design generation
 
-`create_design(id, target, path2save, total_bitwidth=None, frac_bitwidth=0, is_signed=None)` exports the filter as hardware block. Supported targets (case-insensitive): `"mcu"`, `"pc"` (C code) and `"fpga"` (Verilog). `total_bitwidth` must be between 2 and 32.
+`create_design(id, target, path2save)` exports the filter as hardware block. Supported targets (case-insensitive): `"mcu"`, `"pc"` (C code) and `"fpga"` (Verilog). `total_bitwidth` must be between 2 and 32.
 
-Without `total_bitwidth` / `is_signed` the input format of the last quantized run is used (`dut(x)` with `total_bits`).
+The input format (`total_bitwidth`, `is_signed`) is the one of the last quantized run (`dut(x)` with `total_bits`) or is set with `set_input_format(total_bits, is_signed)`.
 
 **C code (`"mcu"`, `"pc"`)**
 

@@ -82,6 +82,8 @@ class ConversionResampler(PreprocessingModule[DataTransient, DataTransient]):
         :return:            None
         """
         super().__init__()
+        # the digital codes of the converter are the input of the hardware pipeline
+        self.set_input_format(settings.total_bits, settings.is_signed)
         self._logger = getLogger(__name__)
         self._funcs = CommonDigitalFunctions()
         self._funcs.define_limits(
@@ -277,10 +279,6 @@ class ConversionResampler(PreprocessingModule[DataTransient, DataTransient]):
         """The output format is defined by the settings, not by the input"""
         return self._settings.total_bits, self._settings.is_signed
 
-    def _input_format(self) -> tuple[int, bool] | None:
-        """The digital codes of the converter are the input of the hardware pipeline"""
-        return self._settings.total_bits, self._settings.is_signed
-
     def add_trigger_list(self, trgg: list) -> None:
         """Add trigger list for the hardware design
         :param trgg:    List with trigger positions
@@ -292,9 +290,6 @@ class ConversionResampler(PreprocessingModule[DataTransient, DataTransient]):
         id: str,
         target: str,
         path2save: Path,
-        total_bitwidth: int = 0,
-        frac_bitwidth: int = 0,
-        is_signed: bool = False,
     ):
         if self._data is None:  # pragma: no branch
             raise ValueError("No data is available - Please apply data to the forward_float func")

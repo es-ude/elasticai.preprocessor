@@ -70,7 +70,7 @@ def build_codesign_data(
     assert arith.minimum_as_integer >= np.iinfo(dtype).min
 
     x = data.astype(dtype)
-    expected = dut.forward_hw(x).astype(np.int64)
+    expected = dut.eval().forward_quant(x, bitwidth_in, is_signed_in)
     deviation = np.abs(expected - dut.forward_float(x).astype(np.int64))
     assert deviation.max() <= (0 if dut._settings.scale_pow2 else 1)
 

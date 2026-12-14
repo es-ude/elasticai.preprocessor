@@ -278,7 +278,9 @@ class TestWindowSequencer(TestCase):
 
         backup = get_path_to_project() / "build_test" / "build_windower_verilog"
         with temporary_directory(backup) as tmpdir:
-            WindowSequencer(set0).create_design(target="fpga", total_bitwidth=8, id="0", path2save=tmpdir)
+            WindowSequencer(set0).set_input_format(8, True).create_design(
+                target="fpga", id="0", path2save=tmpdir
+            )
             files_available = [
                 "windower_0.v",
                 "shift_register.v",
@@ -297,8 +299,8 @@ class TestWindowSequencer(TestCase):
 
         with TemporaryDirectory() as directory:
             path2save = Path(directory)
-            WindowSequencer(set0).create_design(
-                target="mcu", total_bitwidth=8, id="0", path2save=path2save
+            WindowSequencer(set0).set_input_format(8, True).create_design(
+                target="mcu", id="0", path2save=path2save
             )
             assert (path2save / "windower_sliding_0.h").exists()
 
@@ -311,8 +313,8 @@ class TestWindowSequencer(TestCase):
 
         with TemporaryDirectory() as directory:
             path2save = Path(directory)
-            WindowSequencer(set0).create_design(
-                target="pc", total_bitwidth=8, id="0", path2save=path2save
+            WindowSequencer(set0).set_input_format(8, True).create_design(
+                target="pc", id="0", path2save=path2save
             )
             assert (path2save / "windower_sliding_0.h").exists()
 
@@ -342,12 +344,11 @@ class TestCreateDesign:
 
         backup = get_path_to_project("build_test") / "windower"
         with temporary_directory(backup) as tmpdir:
+            windower.set_input_format(8, True)
             windower.create_design(
                 target=target,
-                total_bitwidth=8,
                 id="0",
                 path2save=tmpdir,
-                is_signed=True,
             )
             assert (tmpdir / exp_c).exists()
             assert (tmpdir / exp_h).exists()

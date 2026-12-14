@@ -138,21 +138,17 @@ def test_codesign(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, fracwid
         bitwidth=bitwidth, frac=fracwidth, order=length, taps_signal=4, num_repeats=1
     )
 
-    arith_data = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=fracwidth, signed=True))
-    data_fxp = dut.filt_quantized(
-        xin=np.asarray(data_in) * arith_data._config.minimum_step_as_rational,
-        total_bitwidth=bitwidth,
-        fraction_width=fracwidth,
-        is_signed=True,
-    )
-    data_checked = (data_fxp / arith_data._config.minimum_step_as_rational).astype(int).tolist()
+    data_checked = dut.forward_quant(np.asarray(data_in), bitwidth, True).tolist()
 
     backup = cocotb_test_fixture.get_artifact_dir()
     with temporary_directory(backup) as tmpdir:
         build_dir = tmpdir / "verilog"
 
+        dut.set_input_format(bitwidth, True)
         dut.create_design(
-            target="fpga", total_bitwidth=bitwidth, id="0", path2save=build_dir, is_signed=True
+            target="fpga",
+            id="0",
+            path2save=build_dir,
         )
         assert (build_dir / "*.v").exists
 

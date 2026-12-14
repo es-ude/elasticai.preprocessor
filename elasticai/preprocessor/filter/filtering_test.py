@@ -10,6 +10,7 @@ import pytest
 from scipy.signal import find_peaks
 
 from elasticai.preprocessor._basics import DataTransient
+from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpParams
 from elasticai.preprocessor.transformation import do_fft
 
 from .filtering import FilterBTypes, FilterFTypes, Filtering, FilterSettings, FilterTargets
@@ -28,6 +29,13 @@ def extract_peaks(signal: np.ndarray, sampling_rate: float) -> tuple[np.ndarray,
     freq, trans = do_fft(y=signal, sampling_rate=sampling_rate)
     peakx, _ = find_peaks(x=trans, height=0.05)
     return freq[peakx], trans[peakx], peakx
+
+
+def quantized(dut: Filtering, x: np.ndarray, total_bits: int, frac_bits: int) -> np.ndarray:
+    """Filtering values with the integer model (`forward_quant`) in the format with `frac_bits` fraction bits"""
+    arith = FxpArithmetic(FxpParams(total_bits=total_bits, frac_bits=frac_bits, signed=True))
+    codes = np.asarray([arith.cut_as_integer(float(value)) for value in x])
+    return dut.forward_quant(codes, total_bits, True) * 2.0**-frac_bits
 
 
 class TestDigitalFilters(TestCase):
@@ -88,9 +96,7 @@ class TestDigitalFilters(TestCase):
         sets.n_order = 1
         sets.b_type = FilterBTypes("lowpass")
         sets.f_filt = [50.0]
-        result = Filtering(sets).filt_quantized(
-            signal, total_bitwidth=10, fraction_width=4, is_signed=True
-        )
+        result = quantized(Filtering(sets), signal, 10, 4)
 
         freq0, peak0, pos = extract_peaks(signal, sets.sampling_rate)
         freq1, peak1 = do_fft(result, sets.sampling_rate)
@@ -371,12 +377,7 @@ class TestDigitalFilters(TestCase):
         dut = Filtering(sets)
 
         out_norm = dut.forward_float(x=signal)
-        out_quant = dut.filt_quantized(
-            xin=signal,
-            total_bitwidth=bitwidth,
-            fraction_width=bitwidth - 2,
-            is_signed=True,
-        )
+        out_quant = quantized(dut, signal, bitwidth, bitwidth - 2)
 
         error = out_norm - out_quant
         # half-up rounding: the error is centered around zero
@@ -395,12 +396,7 @@ class TestDigitalFilters(TestCase):
         dut = Filtering(sets)
 
         out_norm = dut.forward_float(x=signal)
-        out_quant = dut.filt_quantized(
-            xin=signal,
-            total_bitwidth=bitwidth,
-            fraction_width=bitwidth - 2,
-            is_signed=True,
-        )
+        out_quant = quantized(dut, signal, bitwidth, bitwidth - 2)
 
         error = out_norm - out_quant
         assert abs(error.min()) < 2 ** -(bitwidth - 2)
@@ -419,12 +415,7 @@ class TestDigitalFilters(TestCase):
         dut = Filtering(sets)
 
         out_norm = dut.forward_float(x=signal)
-        out_quant = dut.filt_quantized(
-            xin=signal,
-            total_bitwidth=bitwidth,
-            fraction_width=bitwidth - 2,
-            is_signed=True,
-        )
+        out_quant = quantized(dut, signal, bitwidth, bitwidth - 2)
 
         error = out_norm - out_quant
         assert abs(error.min()) < 4 * 2 ** -(bitwidth - 2)
@@ -443,12 +434,7 @@ class TestDigitalFilters(TestCase):
         dut = Filtering(sets)
 
         out_norm = dut.forward_float(x=signal)
-        out_quant = dut.filt_quantized(
-            xin=signal,
-            total_bitwidth=bitwidth,
-            fraction_width=bitwidth - 2,
-            is_signed=True,
-        )
+        out_quant = quantized(dut, signal, bitwidth, bitwidth - 2)
 
         error = out_norm - out_quant
         assert abs(error.min()) < 4 * 2 ** -(bitwidth - 2)
@@ -581,7 +567,9 @@ class TestDigitalFilters(TestCase):
             path2save = Path(directory)
             path2save.mkdir(parents=True, exist_ok=True)
 
-            Filtering(sets).create_design(target="fpga", total_bitwidth=8, id="0", path2save=path2save)
+            Filtering(sets).set_input_format(8, True).create_design(
+                target="fpga", id="0", path2save=path2save
+            )
             files_available = [
                 "biquad_df1_0.v",
                 "adder_full.v",
@@ -603,7 +591,9 @@ class TestDigitalFilters(TestCase):
             path2save = Path(directory)
             path2save.mkdir(parents=True, exist_ok=True)
 
-            Filtering(sets).create_design(target="fpga", total_bitwidth=8, id="0", path2save=path2save)
+            Filtering(sets).set_input_format(8, True).create_design(
+                target="fpga", id="0", path2save=path2save
+            )
             files_available = [
                 "fir_full_0.v",
                 "adder_full.v",
@@ -626,7 +616,9 @@ class TestDigitalFilters(TestCase):
             path2save = Path(directory)
             path2save.mkdir(parents=True, exist_ok=True)
 
-            Filtering(sets).create_design(target="fpga", total_bitwidth=8, id="0", path2save=path2save)
+            Filtering(sets).set_input_format(8, True).create_design(
+                target="fpga", id="0", path2save=path2save
+            )
             files_available = [
                 "fir_half_0.v",
                 "adder_full.v",
@@ -649,7 +641,9 @@ class TestDigitalFilters(TestCase):
             path2save = Path(directory)
             path2save.mkdir(parents=True, exist_ok=True)
 
-            Filtering(sets).create_design(target="fpga", total_bitwidth=8, id="0", path2save=path2save)
+            Filtering(sets).set_input_format(8, True).create_design(
+                target="fpga", id="0", path2save=path2save
+            )
             files_available = ["fir_delay_0.v", "ring_buffer.v"]
             for file in path2save.glob("*.v"):
                 assert file.exists()
@@ -666,7 +660,9 @@ class TestDigitalFilters(TestCase):
             path2save = Path(directory)
             path2save.mkdir(parents=True, exist_ok=True)
 
-            Filtering(sets).create_design(target="fpga", total_bitwidth=8, id="0", path2save=path2save)
+            Filtering(sets).set_input_format(8, True).create_design(
+                target="fpga", id="0", path2save=path2save
+            )
             files_available = ["fir_low_0.v"]
             for file in path2save.glob("*.v"):
                 assert file.exists()
@@ -680,8 +676,10 @@ class TestDigitalFilters(TestCase):
 
         with TemporaryDirectory() as directory:
             path2save = Path(directory)
-            Filtering(sets).create_design(
-                target="mcu", total_bitwidth=8, id="0", path2save=path2save, is_signed=False
+            Filtering(sets).set_input_format(8, False).create_design(
+                target="mcu",
+                id="0",
+                path2save=path2save,
             )
 
             assert {file.name for file in path2save.iterdir()} == {
@@ -700,7 +698,9 @@ class TestDigitalFilters(TestCase):
 
         with TemporaryDirectory() as directory:
             path2save = Path(directory)
-            Filtering(sets).create_design(target="mcu", total_bitwidth=8, id="0", path2save=path2save)
+            Filtering(sets).set_input_format(8, True).create_design(
+                target="mcu", id="0", path2save=path2save
+            )
 
             assert "template (opt)" in (path2save / "filter_fir_low_0.c").read_text()
 
@@ -713,7 +713,9 @@ class TestDigitalFilters(TestCase):
 
         with TemporaryDirectory() as directory:
             path2save = Path(directory)
-            Filtering(sets).create_design(target="mcu", total_bitwidth=8, id="0", path2save=path2save)
+            Filtering(sets).set_input_format(8, True).create_design(
+                target="mcu", id="0", path2save=path2save
+            )
 
             assert {file.name for file in path2save.iterdir()} == {
                 "filter_fir_delay_0.c",
@@ -729,7 +731,9 @@ class TestDigitalFilters(TestCase):
 
         with TemporaryDirectory() as directory:
             path2save = Path(directory)
-            Filtering(sets).create_design(target="pc", total_bitwidth=8, id="0", path2save=path2save)
+            Filtering(sets).set_input_format(8, True).create_design(
+                target="pc", id="0", path2save=path2save
+            )
 
             assert {file.name for file in path2save.iterdir()} == {
                 "filter_iir_low_0.h",
@@ -747,7 +751,9 @@ class TestDigitalFilters(TestCase):
         with TemporaryDirectory() as directory:
             project_dir = Path(directory)
             path2save = project_dir / "src"
-            Filtering(sets).create_design(target="mcu", total_bitwidth=8, id="0", path2save=path2save)
+            Filtering(sets).set_input_format(8, True).create_design(
+                target="mcu", id="0", path2save=path2save
+            )
 
             self.assert_c_compiles(project_dir, path2save / "filter_fir_low_0.c")
 
@@ -762,7 +768,9 @@ class TestDigitalFilters(TestCase):
         with TemporaryDirectory() as directory:
             project_dir = Path(directory)
             path2save = project_dir / "src"
-            Filtering(sets).create_design(target="mcu", total_bitwidth=8, id="0", path2save=path2save)
+            Filtering(sets).set_input_format(8, True).create_design(
+                target="mcu", id="0", path2save=path2save
+            )
 
             self.assert_c_compiles(project_dir, path2save / "filter_fir_delay_0.c")
 
@@ -782,25 +790,6 @@ def _filter(method: str, n_order: int, f_filt: list, b_type: str) -> Filtering:
 
 def _codes(size: int = 200) -> np.ndarray:
     return np.random.default_rng(1).integers(-128, 128, size=size)
-
-
-@pytest.mark.parametrize(
-    "method, n_order, f_filt, b_type",
-    [
-        ("fir", 8, [100.0], "lowpass"),
-        ("fir", 7, [100.0], "lowpass"),
-        ("iir", 2, [100.0], "lowpass"),
-        ("iir", 2, [100.0], "highpass"),
-    ],
-)
-def test_forward_quant_matches_mac_core_model(method: str, n_order: int, f_filt: list, b_type: str):
-    data = _codes()
-    out = _filter(method, n_order, f_filt, b_type)(DataTransient(data, 1e3, total_bits=8))
-    reference = _filter(method, n_order, f_filt, b_type).filt_quantized(
-        xin=data / 128, total_bitwidth=8, fraction_width=7
-    )
-    np.testing.assert_array_equal(out.data, np.round(reference * 128).astype(int))
-    assert out.total_bits == 8 and out.data.dtype == np.int64
 
 
 def test_forward_quant_does_not_change_the_float_filter() -> None:
