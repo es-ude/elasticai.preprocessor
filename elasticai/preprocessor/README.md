@@ -63,7 +63,10 @@ by its settings.
 ## Methods for Data Adaption / Augmentation
 The following layers are used to generate data signals in order to fed-in in the pre-processing pipeline or other use-cases.
 
-| Type                                          | Subpackage name | Function                                                                                     |
-|:----------------------------------------------|:----------------|:---------------------------------------------------------------------------------------------|
-| **Augmentation**                              | *downsampling*  | Augmentating the data based on subsampling downsampling                                      |
-| [**Waveform Generator**](wavform/README.md)   | *waveform*      | Generating a LUT-based waveform to run                                                       | 
+| Type                                         | Subpackage name | Function                                                                                     |
+|:---------------------------------------------|:----------------|:---------------------------------------------------------------------------------------------|
+| **Augmentation**                             | *downsampling*  | Augmentating the data based on subsampling downsampling                                      |
+| [**Waveform Generator**](waveform/README.md) | *waveform*      | Generating a LUT-based waveform to run                                                       | 
+
+## Building a Sequential
+Further information for building a sequential and the necessary skeleton, please look into its [readme](sequential/README.md).

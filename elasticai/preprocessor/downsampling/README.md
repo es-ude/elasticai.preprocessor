@@ -82,7 +82,7 @@ print(dut.sampling_rate_out)       # 100.0
 ```
 An example for applying input data (top) and returning the downsampled data (bottom):
 <p>
-<img src="elasticai/preprocessor/downsampling/docu/example.svg" width="600">
+<img src="docu/example.svg" width="600">
 </p>
 
 Notes:

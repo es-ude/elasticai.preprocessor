@@ -80,7 +80,7 @@ y = dut.forward_float(x)                 # each row has zero mean and unit stand
 ```
 An example for applying input data (top) and returning the filtered data (bottom):
 <p>
-<img src="elasticai/preprocessor/normalization/docu/example.svg" width="600">
+<img src="docu/example.svg" width="600">
 </p>
 With `torch` tensors:
 
