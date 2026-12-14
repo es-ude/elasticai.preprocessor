@@ -19,15 +19,14 @@ def sequential(impl: Design) -> Iterable[Code]:
         .set_prototype("\n".join(read_text(package_path, path2file)))
         .build()
     )
-    code = list()
-    code.append(
-        (
-            impl.name,
-            _template.substitute(
-                module_name=impl.name.upper(),
-                date_copy_created=datetime.now().strftime("%m/%d/%Y, %H:%M:%S"),
-                **impl.attributes,
-            ),
-        )
+    verilog = _template.substitute(
+        module_name=impl.name.upper(),
+        date_copy_created=datetime.now().strftime("%m/%d/%Y, %H:%M:%S"),
+        **impl.attributes,
     )
-    return code
+    if "CHAIN" in impl.attributes:
+        # the sequences of the attributes are tuples, so the code is passed as one string
+        start = verilog.index("    // --- Start of chain")
+        end = verilog.index("    // --- End of chain\n") + len("    // --- End of chain\n")
+        verilog = verilog[:start] + impl.attributes["CHAIN"] + "\n" + verilog[end:]
+    return [(impl.name, verilog)]
