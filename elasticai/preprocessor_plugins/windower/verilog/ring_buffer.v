@@ -3,11 +3,11 @@
 // Engineer:        AE
 //
 // Create Date:     12.01.2026 15:44:31
-// Last Change:     13.12.2026, 15:40:00
+// Last Change:     14.12.2026, 11:12:00
 // Copied on: 	    §{date_copy_created}
 // Module Name:     Module for Implementing a Ring Register in Hardware
 // Target Devices:  FPGA
-// Tool Versions:   1v1
+// Tool Versions:   1v2
 // Processing:      Logical Design
 //
 // State: 	        Not tested on hardware!
@@ -44,7 +44,7 @@ module RING_BUFFER#(
 
     // Slicing buffer array output vector (backward indexing)
     integer i0, idx;
-    always_comb begin
+    always@(*) begin
         for (i0 = 0; i0 < SAMPLES; i0 = i0 + 1) begin
             idx = cnt - i0 - 1;
             if (idx < 0) begin
