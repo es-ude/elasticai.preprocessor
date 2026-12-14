@@ -60,7 +60,8 @@ DefaultThresholdSettings = ThresholdSettings(
 
 
 class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
-    _val_thr: int = 0
+    # constant threshold of the hardware design, None: not calculated yet
+    _val_thr: float | None = None
 
     def __init__(self, settings: ThresholdSettings) -> None:
         """Class for calculating the thresholding values based on the transient input signal
@@ -98,11 +99,8 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
         id: str,
         target: str,
         path2save: Path,
-        total_bitwidth: int | None = None,
-        frac_bitwidth: int = 0,
-        is_signed: bool | None = None,
     ) -> None:
-        total_bitwidth, is_signed = self._design_input_format(total_bitwidth, is_signed)
+        total_bitwidth, is_signed = self._design_input_format()
         supported_targets = ["mcu", "pc", "fpga"]
         if target.lower() not in supported_targets:
             raise ValueError(f"Target {target} is not supported: only {supported_targets}")
@@ -120,6 +118,12 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
                 bitwidth=total_bitwidth,
                 path2save=path2save,
             )
+
+    def _design_threshold(self) -> int:
+        """Constant threshold of the design: rounded half away from zero like in `forward_quant`, 0 if unknown"""
+        if self._val_thr is None:
+            return 0
+        return int(np.sign(self._val_thr) * np.floor(np.abs(self._val_thr) + 0.5))
 
     def _create_design_c(
         self,
@@ -180,7 +184,7 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
                     )
             case _:
                 c_compile.build_thresholding_const(
-                    threshold=self._val_thr,
+                    threshold=self._design_threshold(),
                     bitwidth=bitwidth,
                     signed=signed,
                     path2save=path2save,
@@ -205,7 +209,7 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
         }
         match self._settings.method:
             case ThresholdTargets.Constant:
-                params["params"].update({"CONST_THR": self._val_thr})
+                params["params"].update({"CONST_THR": self._design_threshold()})
             case ThresholdTargets.MovingAverage:
                 if self._is_power_of_two(self._settings.window_length):
                     params["type"] = "mov_avg_pow2"
@@ -241,8 +245,16 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
             )
         val = getattr(self, f"_thr_{used_method}")(x)
         data = np.floor(val).astype(int) if self._settings.do_quant else val
-        self._val_thr = data[0]
-        return data
+        if self._settings.method in (
+            ThresholdTargets.MovingAverage,
+            ThresholdTargets.MovingAverageAbsolute,
+        ):
+            return data
+        # the other methods become a constant in hardware: it is fixed in eval mode
+        if self._training or self._val_thr is None:
+            self._val_thr = data[0]
+            return data
+        return np.full(data.shape, self._val_thr)
 
     def _do_mavg_hw(self, signed: np.ndarray, absolute: bool) -> np.ndarray:
         """Bit-exact model of the moving average designs (mov_avg_*.v)
@@ -265,16 +277,26 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
         return np.sign(sums) * (np.abs(sums) // length)
 
     def forward_quant(self, x: np.ndarray, total_bits: int, is_signed: bool) -> np.ndarray:
-        """Forward function for integer codes, behaves like the Verilog designs (constant and moving
-        averages). The moving averages compute signed. The other methods have no hardware and compute in float.
+        """Forward function for integer codes, behaves like the Verilog designs. Constant, median_abs, mad and
+        rms become a constant, the moving averages compute signed. Welford has no Verilog design and computes in float.
         :param x:           Numpy array with integer codes (one channel)
         :param total_bits:  Integer with total bitwidth
         :param is_signed:   Boolean if the codes are signed
         :return:            Numpy array with the threshold codes
         """
         match self._settings.method:
-            case ThresholdTargets.Constant:
-                value = self._settings.thr_val
+            case (
+                ThresholdTargets.Constant
+                | ThresholdTargets.AbsoluteMean
+                | ThresholdTargets.MedianAbsoluteDeviation
+                | ThresholdTargets.RmsNorm
+                | ThresholdTargets.RmsBlackrock
+            ):
+                # all of them become a constant in hardware
+                if self._settings.method == ThresholdTargets.Constant:
+                    value = self._settings.thr_val
+                else:
+                    value = self.forward_float(x.astype(np.float64)).flat[0]
                 if self._settings.do_quant:
                     value = np.floor(value)
                 # Verilog rounds a real parameter half away from zero and keeps the lower bits

@@ -159,10 +159,9 @@ def test_build_equal(
     with temporary_directory(backup) as tmpdir:
         build_dir = tmpdir / "verilog"
 
+        dut.set_input_format(bitwidth, is_signed)
         dut.create_design(
             target="fpga",
-            total_bitwidth=bitwidth,
-            is_signed=is_signed,
             id="1",
             path2save=build_dir,
         )
@@ -193,10 +192,9 @@ def test_quant_equal(
     backup = cocotb_test_fixture.get_artifact_dir()
     with temporary_directory(backup) as tmpdir:
         build_dir = tmpdir / "verilog"
+        dut.set_input_format(bitwidth, is_signed)
         dut.create_design(
             target="fpga",
-            total_bitwidth=bitwidth,
-            is_signed=is_signed,
             id="2",
             path2save=build_dir,
         )

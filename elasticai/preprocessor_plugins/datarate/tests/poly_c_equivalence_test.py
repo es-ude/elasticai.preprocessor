@@ -36,12 +36,11 @@ def test_create_design_generates_poly_c_files(
             num_stages=1 if take_first_order else 2,
         )
     )
+    downsampler.set_input_format(8, True)
     downsampler.create_design(
         target=target,
-        total_bitwidth=8,
         id="0",
         path2save=tmp_path,
-        is_signed=True,
     )
     stem, _ = _poly_names(take_first_order)
     assert (tmp_path / f"{stem}.c").exists()
@@ -60,9 +59,9 @@ def test_create_design_rejects_invalid_downsampling_ratio(tmp_path: Path, take_f
         )
     )
     with pytest.raises(ValueError, match="dsr must be >= 1"):
+        downsampler.set_input_format(8, True)
         downsampler.create_design(
             target="mcu",
-            total_bitwidth=8,
             id="0",
             path2save=tmp_path,
         )
@@ -79,9 +78,9 @@ def test_create_design_rejects_downsampling_ratio_not_bin(tmp_path: Path, take_f
         )
     )
     with pytest.raises(ValueError, match=r"dsr must be 2\^n"):
+        downsampler.set_input_format(8, True)
         downsampler.create_design(
             target="mcu",
-            total_bitwidth=8,
             id="0",
             path2save=tmp_path,
         )
@@ -106,12 +105,11 @@ def test_generated_poly_c_matches_python_frame(
     )
     downsampler = DownSampling(settings)
     output_dir = tmp_path / "src"
+    downsampler.set_input_format(bitwidth, True)
     downsampler.create_design(
         target="mcu",
-        total_bitwidth=bitwidth,
         id="0",
         path2save=output_dir,
-        is_signed=True,
     )
 
     stem, fn = _poly_names(take_first_order)
@@ -161,12 +159,11 @@ def test_generated_poly_c_matches_python_sinewave(
     )
     downsampler = DownSampling(settings)
     output_dir = tmp_path / "src"
+    downsampler.set_input_format(bitwidth, True)
     downsampler.create_design(
         target="mcu",
-        total_bitwidth=bitwidth,
         id="0",
         path2save=output_dir,
-        is_signed=True,
     )
 
     stem, fn = _poly_names(take_first_order)

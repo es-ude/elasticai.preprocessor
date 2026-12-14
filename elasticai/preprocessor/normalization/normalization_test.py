@@ -246,8 +246,10 @@ def test_create_c_minmax_absmax():
 
     with TemporaryDirectory() as directory:
         path2save = Path(directory)
-        DataNormalization(settings=sets).create_design(
-            target="mcu", total_bitwidth=8, id="0", path2save=path2save, is_signed=False
+        DataNormalization(settings=sets).set_input_format(8, False).create_design(
+            target="mcu",
+            id="0",
+            path2save=path2save,
         )
 
         assert {file.name for file in path2save.iterdir()} == {
@@ -265,8 +267,10 @@ def test_create_c_zscore():
 
     with TemporaryDirectory() as directory:
         path2save = Path(directory)
-        DataNormalization(settings=sets).create_design(
-            target="mcu", total_bitwidth=8, id="0", path2save=path2save, is_signed=False
+        DataNormalization(settings=sets).set_input_format(8, False).create_design(
+            target="mcu",
+            id="0",
+            path2save=path2save,
         )
 
         assert {file.name for file in path2save.iterdir()} == {

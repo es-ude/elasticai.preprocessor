@@ -157,12 +157,11 @@ class ThresholdingTest(TestCase):
 
             dut = Thresholding(settings=self.set0)
             dut.forward_float(x=self.signal_in)
+            dut.set_input_format(12, True)
             dut.create_design(
                 id="0",
                 target="fpga",
-                total_bitwidth=12,
                 path2save=path2temp,
-                is_signed=True,
             )
             files_available = [
                 "const_0.v",
@@ -181,8 +180,11 @@ class ThresholdingTest(TestCase):
 
             dut = Thresholding(settings=self.set0)
             dut.forward_float(x=self.signal_in)
+            dut.set_input_format(12, True)
             dut.create_design(
-                id="0", target="fpga", total_bitwidth=12, path2save=path2temp, is_signed=True
+                id="0",
+                target="fpga",
+                path2save=path2temp,
             )
             files_available = [
                 "mov_avg_norm_0.v",
@@ -201,8 +203,11 @@ class ThresholdingTest(TestCase):
 
             dut = Thresholding(settings=self.set0)
             dut.forward_float(x=self.signal_in)
+            dut.set_input_format(12, True)
             dut.create_design(
-                id="0", target="fpga", total_bitwidth=12, path2save=path2temp, is_signed=True
+                id="0",
+                target="fpga",
+                path2save=path2temp,
             )
             files_available = [
                 "mov_avg_pow2_0.v",
@@ -221,8 +226,11 @@ class ThresholdingTest(TestCase):
 
             dut = Thresholding(settings=self.set0)
             dut.forward_float(x=self.signal_in)
+            dut.set_input_format(12, True)
             dut.create_design(
-                id="0", target="fpga", total_bitwidth=12, path2save=path2temp, is_signed=True
+                id="0",
+                target="fpga",
+                path2save=path2temp,
             )
             files_available = [
                 "mov_avg_abs_norm_0.v",
@@ -241,8 +249,11 @@ class ThresholdingTest(TestCase):
 
             dut = Thresholding(settings=self.set0)
             dut.forward_float(x=self.signal_in)
+            dut.set_input_format(12, True)
             dut.create_design(
-                id="0", target="fpga", total_bitwidth=12, path2save=path2temp, is_signed=True
+                id="0",
+                target="fpga",
+                path2save=path2temp,
             )
             files_available = [
                 "mov_avg_abs_pow2_0.v",
@@ -276,11 +287,10 @@ def test_create_design_c(
     )
     backup = get_path_to_project("build_test") / f"{method}"
     with temporary_directory(backup) as tmpdir:
+        thresholder.set_input_format(bitwidth, True)
         thresholder.create_design(
             id="0",
             target=target,
-            total_bitwidth=bitwidth,
-            is_signed=True,
             path2save=tmpdir,
         )
         assert (tmpdir / f"{c_name}_0.c").exists()

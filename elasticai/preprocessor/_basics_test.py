@@ -110,21 +110,21 @@ def test_format_of_quantized_runs_is_stored() -> None:
     dut = _Dummy()
     dut._process(DataTransient(np.array([1]), 1e3, total_bits=8))
     dut._process(DataTransient(np.array([1.0]), 1e3))
-    assert dut._design_input_format(None, None) == (8, True)
+    assert dut._design_input_format() == (8, True)
     dut._process(DataTransient(np.array([1]), 1e3, total_bits=12, is_signed=False))
-    assert dut._design_input_format(None, None) == (12, False)
+    assert dut._design_input_format() == (12, False)
 
 
-def test_eval_mode_fixes_the_stored_format() -> None:
+def test_eval_mode_fixes_the_input_format() -> None:
     dut = _Dummy()
     dut._process(DataTransient(np.array([1]), 1e3, total_bits=8))
     dut.eval()
     with pytest.raises(ValueError, match="eval mode"):
         dut._process(DataTransient(np.array([1]), 1e3, total_bits=12))
-    assert dut._design_input_format(None, None) == (8, True)
+    assert dut._design_input_format() == (8, True)
 
 
 def test_design_input_format_without_run() -> None:
     with pytest.raises(ValueError, match="unknown"):
-        _Dummy()._design_input_format(None, None)
-    assert _Dummy()._design_input_format(10, None) == (10, True)
+        _Dummy()._design_input_format()
+    assert _Dummy().set_input_format(10, True)._design_input_format() == (10, True)

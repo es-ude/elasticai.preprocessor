@@ -147,9 +147,9 @@ def test_build_equal_first_order(cocotb_test_fixture: CocotbTestFixture, bitwidt
     backup = cocotb_test_fixture.get_artifact_dir()
     with temporary_directory(backup) as tmpdir:
         build_dir = tmpdir / "verilog"
+        dut.set_input_format(bitwidth, True)
         dut.create_design(
             target="asic",
-            total_bitwidth=bitwidth,
             id="1",
             path2save=build_dir,
         )
@@ -184,9 +184,9 @@ def test_build_equal_second_order(cocotb_test_fixture: CocotbTestFixture, bitwid
     with temporary_directory(backup) as tmpdir:
         build_dir = tmpdir / "verilog"
 
+        dut.set_input_format(bitwidth, True)
         dut.create_design(
             target="asic",
-            total_bitwidth=bitwidth,
             id="1",
             path2save=build_dir,
         )

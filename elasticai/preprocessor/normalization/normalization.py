@@ -92,11 +92,8 @@ class DataNormalization(PreprocessingModule[DataTransient, DataTransient]):
         id: str,
         target: str,
         path2save: Path,
-        total_bitwidth: int | None = None,
-        frac_bitwidth: int = 0,
-        is_signed: bool | None = None,
     ) -> None:
-        total_bitwidth, is_signed = self._design_input_format(total_bitwidth, is_signed)
+        total_bitwidth, is_signed = self._design_input_format()
         supported_targets = ["mcu", "pc", "fpga"]
         target = target.lower()
         if target not in supported_targets:

@@ -150,11 +150,10 @@ def test_build_equal(
     with temporary_directory(backup) as tmpdir:
         build_dir = tmpdir / "verilog"
 
+        threshold.set_input_format(bitwidth, True)
         threshold.create_design(
             target="fpga",
-            total_bitwidth=bitwidth,
             id=f"{id}",
-            is_signed=True,
             path2save=build_dir,
         )
 

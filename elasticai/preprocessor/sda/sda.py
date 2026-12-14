@@ -238,8 +238,5 @@ class SpikeDetection(PreprocessingModule[DataTransient, DataWaveform]):
         id: str,
         target: str,
         path2save: Path,
-        total_bitwidth: int | None = None,
-        frac_bitwidth: int = 0,
-        is_signed: bool | None = None,
     ) -> None:
         raise NotImplementedError

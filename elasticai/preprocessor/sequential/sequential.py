@@ -89,11 +89,6 @@ class PreprocessingSequential:
                 is_signed=out.is_signed,
             )
 
-    @property
-    def training(self) -> bool:
-        """True if at least one module is in train mode"""
-        return any(module.training for module in self.modules)
-
     def train(self, mode: bool = True) -> Self:
         """Switching all modules between calibration (train) and fixed parameters (eval), see `PreprocessingModule.train`"""
         for module in self.modules:
@@ -144,12 +139,11 @@ class PreprocessingSequential:
             if not hasattr(module, "create_design"):
                 raise AttributeError(f"module {module} has no `create_design` method")
             self._logger.debug(f"\nCreate hardware design for {module}")
+            module.set_input_format(total_bits, is_signed)
             module.create_design(
                 id=f"{idx}",
                 target=settings.target.value,
                 path2save=path2src,
-                total_bitwidth=total_bits,
-                is_signed=is_signed,
             )
             # the next module gets the output format of this one (None: the format is kept)
             bits, signed = module._output_format(total_bits, is_signed)
@@ -166,14 +160,13 @@ class PreprocessingSequential:
         )
 
     def _resolve_input_format(self) -> tuple[int, bool]:
-        """Bitwidth and signedness of the pipeline input, from the first module or its last quantized run"""
-        first = self.modules[0]
-        known = first._input_format() or first._stored_format
-        if known is None:
+        """Bitwidth and signedness of the pipeline input, from the first module"""
+        try:
+            return self.modules[0]._design_input_format()
+        except ValueError as error:
             raise ValueError(
                 "The input format is unknown: run the pipeline with total_bits before create_design"
-            )
-        return known
+            ) from error
 
     def _create_sequential(
         self,

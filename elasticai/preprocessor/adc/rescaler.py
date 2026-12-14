@@ -87,30 +87,6 @@ class RescalerHwParams:
 
 
 class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
-    """Maps integer input data (e.g. ADC output) onto the value range of the model quantization.
-
-    All methods share one affine mapping with stored parameters:
-        q = clip(round(x / scale) + zero_point, q_lo, q_hi)
-
-    The methods differ only in the calibration (how scale and zero_point are derived from the data):
-        fxp:      xmin -> qmin, xmax -> qmax, centered (uses the full range of the Q-format).
-        int_asym: same calibration as fxp, always returns the integer code.
-        int_sym:  zero_point fixed (0 for signed, mid-range for unsigned), scale from max(|xmin|, |xmax|).
-
-    With scale_pow2 the scale is a power of two (scale = 2**shift), the mapping becomes a bit shift.
-
-    Workflow like in PyTorch (calibration in Python, fixed affine mapping in hardware):
-        dut = Rescaler(settings)    train mode: `forward_float` accumulates the value range of all calls (min of the
-                                    minima, max of the maxima) and determines scale / zero_point from it
-        dut(x_calib)                calibration (can be repeated for several batches / channels)
-        dut.eval()                  eval mode: parameters are fixed, `forward_float` does not adapt to the data anymore
-        dut(x)                      applies the fixed mapping
-        dut.create_design(...)      exports exactly this mapping
-    `apply_params(scale, zero_point)` sets the parameters directly and switches to eval mode.
-    In train mode the data of a call is mapped with the range accumulated so far, so only the output after
-    `eval()` is consistent for all data.
-    """
-
     _settings: RescalerSettings
     _arith: FxpArithmetic
     _allowed_input_types = ["int"]
@@ -118,7 +94,11 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
     _zero_point: float = 0.0
 
     def __init__(self, settings: RescalerSettings, update_params: bool = True) -> None:
-        """Class for resampling transient input data to model desired data stream output (digital only)
+        """Class for rescaling integer input data (e.g. ADC output) onto the value range of the model quantization.
+        The scaling factor and zero point are calibrated in train mode and fixed in eval mode.
+            fxp:            q = clip(round(x / scale) + zero_point, q_lo, q_hi) * 2**-frac_bits
+            only-integer:   q = clip(round(x / scale) + zero_point, q_lo, q_hi)
+            hardware:       q = clip(round(x * mult / 2**mult_shift) + zero_point, q_lo, q_hi)
         :param settings:        Settings for defining the properties of the data rescaling method
         :param update_params:   Boolean with the initial mode: updating the scaling and bias params (true, train mode)
                                 or fixed params (false, eval mode)
@@ -147,34 +127,6 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
         self._calibrated = True
         self.eval()
 
-    def reset_calibration(self) -> "Rescaler":
-        """Dropping the calibration (accumulated value range, scaling factor and zero point)"""
-        self._range = None
-        self._calibrated = False
-        self._scaling_factor = 1.0
-        self._zero_point = 0.0
-        return self
-
-    @property
-    def calibrated(self) -> bool:
-        """True if scaling factor and zero point were determined (`forward_float` in train mode or `apply_params`)"""
-        return self._calibrated
-
-    @property
-    def scaling_factor(self) -> float:
-        return self._scaling_factor
-
-    @property
-    def zero_point(self) -> float:
-        return self._zero_point
-
-    @property
-    def shift(self) -> int:
-        """Exponent of the scaling factor (scale = 2**shift): > 0 shifts right, < 0 shifts left"""
-        if not self._is_pow2(self._scaling_factor):
-            raise ValueError("shift is only defined for a scaling factor that is a power of two")
-        return int(round(math.log2(self._scaling_factor)))
-
     @staticmethod
     def _is_pow2(value: float) -> bool:
         return value > 0 and math.frexp(value)[0] == 0.5
@@ -189,7 +141,7 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
         if self._settings.symmetric_range:
             qmin = -qmax
         if self._settings.scale_pow2:
-            shift = self.shift
+            shift = int(round(math.log2(self._scaling_factor)))
             mult, mult_shift = (1, shift) if shift > 0 else (2**-shift, 0)
         else:
             shift = None
@@ -211,17 +163,6 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
         while mult % 2 == 0 and mult_shift > 0:
             mult, mult_shift = mult // 2, mult_shift - 1
         return mult, mult_shift
-
-    def forward_hw(self, x: np.ndarray) -> np.ndarray:
-        self._check_input(x, allow_empty=True)
-        if x.dtype.itemsize > 4:
-            raise AttributeError("The hardware model supports input data up to 32 bit")
-        hw = self.get_hw_params()
-        prod = x.astype(np.int64) * hw.mult
-        # same arithmetic as the Verilog block: rounding half-up, zero point added after the shift
-        q = (prod + (1 << (hw.mult_shift - 1))) >> hw.mult_shift if hw.mult_shift > 0 else prod
-        _, _, dtype = self._get_int_range_and_dtype()
-        return np.clip(q + hw.zero_point, hw.qmin, hw.qmax).astype(dtype)
 
     def _get_int_range_and_dtype(self) -> tuple[int, int, np.dtype]:
         total_bits = self._settings.total_bits
@@ -318,6 +259,10 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
         return np.clip(self._scale_and_round(x), qmin, qmax).astype(dtype)
 
     def forward_float(self, x: np.ndarray) -> np.ndarray:
+        """Rescaling integer input data, in train mode the data is used for calibration before
+        :param x:   Numpy array with integer input data
+        :return:    Numpy array with values (`fxp`) or integer codes (`int_sym`, `int_asym`)
+        """
         if x.dtype.kind not in "iu":
             raise AttributeError("Input data must be an integer type (simulating an ADC output directly)")
         self._check_calibrated()
@@ -337,15 +282,31 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
         return self._settings.total_bits, self._settings.is_signed
 
     def forward_quant(self, x: np.ndarray, total_bits: int, is_signed: bool) -> np.ndarray:
-        """Bit-exact to the hardware (`forward_hw`), in train mode the data is used for calibration before.
-        All methods return integer codes, also `fxp`.
+        """Integer model of the hardware design with the parameters of `get_hw_params`, bit-exact to C and
+        Verilog. In train mode the data is used for calibration before. All methods return integer codes,
+        also `fxp`.
+        :param x:           Numpy array with integer codes
+        :param total_bits:  Integer with total bitwidth of the input codes (up to 32 bit)
+        :param is_signed:   Boolean if the input codes are signed
+        :return:            Numpy array (int64) with the output codes
         """
+        self._check_input(x, allow_empty=True)
+        if total_bits > 32:
+            raise AttributeError("The hardware model supports input data up to 32 bit")
         codes = x.astype(np.int32 if is_signed else np.uint32)
-        if self.training:
+        if self._training:
             self.forward_float(codes)
-        return self.forward_hw(codes).astype(np.int64)
+        hw = self.get_hw_params()
+        prod = codes.astype(np.int64) * hw.mult
+        # same arithmetic as the Verilog block: rounding half-up, zero point added after the shift
+        q = (prod + (1 << (hw.mult_shift - 1))) >> hw.mult_shift if hw.mult_shift > 0 else prod
+        return np.clip(q + hw.zero_point, hw.qmin, hw.qmax).astype(np.int64)
 
     def __call__(self, x: DataTransient) -> DataTransient:
+        """Rescaling the input data, quantized if it has a format (`total_bits`)
+        :param x:   Input data
+        :return:    Rescaled data with the output format of the settings
+        """
         data, total_bits, is_signed = self._process(x)
         if x.total_bits is None and data.dtype.kind in "iu":
             total_bits, is_signed = self._settings.total_bits, self._settings.is_signed
@@ -358,15 +319,16 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
         id: str,
         target: str,
         path2save: Path,
-        total_bitwidth: int | None = None,
-        frac_bitwidth: int = 0,
-        is_signed: bool | None = None,
     ) -> None:
-        """Exporting the calibrated (fixed) affine mapping as hardware block.
-        `total_bitwidth` and `is_signed` describe the INPUT data of the block (`settings.is_signed_in` overrides
-        `is_signed`), the output format comes from the settings. The module must be calibrated before.
+        """Exporting the calibrated (fixed) affine mapping as hardware block. The module must be calibrated before.
+        The input format comes from the last quantized run or `set_input_format` (`settings.is_signed_in`
+        overrides the signedness), the output format comes from the settings.
+        :param id:          String with ID of this hardware design
+        :param target:      Target for hardware design (PC, MCU, FPGA, ASIC)
+        :param path2save:   Path to the saved hardware design
+        :return:            None
         """
-        total_bitwidth, is_signed = self._design_input_format(total_bitwidth, is_signed)
+        total_bitwidth, is_signed = self._design_input_format()
         if isinstance(target, str):
             target0 = BuildPlatformTargets(target.lower())
         else:
