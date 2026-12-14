@@ -76,7 +76,7 @@ out = dut(x=data, fs=sampling_rate)   # out.data, out.sampling_rate
 ```
 An example for applying input data (top) and returning the conversion data (bottom):
 <p>
-<img src="elasticai/preprocessor/adc/docu/example_adc.svg" width="600">
+<img src="docu/example_adc.svg" width="600">
 </p>
 Notes:
 
@@ -211,7 +211,7 @@ print(dut.get_hw_params())                                             # shift, 
 
 An example for applying input data (top) and returning the rescaling data (bottom):
 <p>
-<img src="elasticai/preprocessor/adc/docu/example_rescaler.svg" width="600">
+<img src="docu/example_rescaler.svg" width="600">
 </p>
 
 Notes:

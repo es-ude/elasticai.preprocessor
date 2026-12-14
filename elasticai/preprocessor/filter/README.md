@@ -79,7 +79,7 @@ quant, error = dut.get_coeffs_quantized(bit_size=12)  # quantized coefficients a
 ```
 An example for applying input data (top) and returning the filtered data (bottom):
 <p>
-<img src="elasticai/preprocessor/filter/docu/example.svg" width="600">
+<img src="docu/example.svg" width="600">
 </p>
 Notes:
 
