@@ -176,12 +176,30 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
             used_params.extend([-val for val in params.a[1:]])
             return conv.rational_to_hex_string_array_verilog(used_params)
 
+    def _design_frequencies(self) -> np.ndarray:
+        """Frequencies for scipy, which only accepts values below fs/2: half of the sampling rate is
+        replaced by the value just below it
+        """
+        frange = np.array(self._settings.f_filt, dtype=float)
+        nyquist = self._settings.sampling_rate / 2
+        frange[frange == nyquist] = nyquist * (1 - 1e-9)
+        return frange
+
+    def _is_simple_lowpass(self) -> bool:
+        """True for the moving average of two samples (FIR, one tap order, cut-off at fs/2)"""
+        return (
+            self._settings.method == FilterTargets.FIR
+            and self._settings.b_type in [FilterBTypes.Lowpass, FilterBTypes.SimpleLowpass]
+            and self._settings.n_order == 1
+            and self._settings.f_filt[0] / self._settings.sampling_rate == 0.5
+        )
+
     def __extract_filter_coeffs_iir(self) -> None:
-        frange = np.array(self._settings.f_filt)
+        frange = self._design_frequencies()
         match self._settings.b_type:
             case FilterBTypes.Notch:
                 filter = scft.iirnotch(
-                    w0=float(self._settings.f_filt[0]),
+                    w0=float(frange[0]),
                     Q=self._settings.n_order,
                     fs=self._settings.sampling_rate,
                 )
@@ -221,7 +239,7 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
                 self._coeff_a = filter[1]
 
     def __extract_filter_coeffs_fir(self) -> None:
-        frange = np.array(self._settings.f_filt)
+        frange = self._design_frequencies()
         self._coeff_a = np.array(1.0)
         match self._settings.b_type:
             case FilterBTypes.Notch:
@@ -251,10 +269,7 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
                     ]
                 )
             case _:
-                if (
-                    self._settings.n_order == 1
-                    and self._settings.f_filt[0] / self._settings.sampling_rate == 0.5
-                ):
+                if self._is_simple_lowpass():
                     self._coeff_b = np.array([0.5, 0.5])
                 else:
                     self._coeff_b = scft.firwin(
@@ -321,10 +336,7 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
         """True if the Verilog design of this filter computes with MAC_CORE"""
         if self._settings.method == FilterTargets.IIR:
             return True
-        return not (
-            self._settings.b_type == FilterBTypes.Allpass
-            or self._settings.f_filt[0] / self._settings.sampling_rate == 0.5
-        )
+        return not (self._settings.b_type == FilterBTypes.Allpass or self._is_simple_lowpass())
 
     def _filt_mac_core(
         self,
@@ -553,7 +565,7 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
             )
         elif self._settings.method == FilterTargets.FIR:
             if self._settings.b_type not in [FilterBTypes.Allpass]:
-                if self._settings.f_filt[0] / self._settings.sampling_rate == 0.5:
+                if self._is_simple_lowpass():
                     params = self._create_fir_simple_lowpass_verilog(id, bitwidth)
                 elif self._settings.n_order % 2 == 1:
                     params = self._create_fir_half_verilog(id, bitwidth, True, num_mult)
@@ -584,11 +596,7 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
                 path2save=path2save,
                 define_path=".",
             )
-        elif (
-            filter_type == FilterTargets.FIR
-            and filter_structure == FilterBTypes.Lowpass
-            and self._settings.f_filt[0] / self._settings.sampling_rate == 0.5
-        ):
+        elif self._is_simple_lowpass():
             c_compile.build_filter_simple(
                 order=2,
                 bitwidth=bitwidth,
