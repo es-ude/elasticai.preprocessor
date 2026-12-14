@@ -13,7 +13,7 @@ in {
     pkgs.ruff
     pkgs.gcc
     pkgs.iverilog
-    pkgs.zlib # needed as dependency cocotb/ghdl under circumstances
+    pkgs.zlib # needed as dependency of cocotb under circumstances
     pkgs.alejandra # nix formatter
   ];
   cachix.enable = false;

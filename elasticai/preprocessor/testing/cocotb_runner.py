@@ -26,12 +26,12 @@ def run_cocotb_sim_for_src_dir(
     en_debug_mode: bool = True,
     waveform_save_dst: str = "",
 ) -> Path:
-    """Function for running Verilog/VHDL Simulation using COCOTB environment
-    :param src_files:           List with source files of each used Verilog/VHDL file
+    """Function for running Verilog Simulation using COCOTB environment
+    :param src_files:           List with source files of each used Verilog file
     :param top_module_name:     Name of the top module (from file)
     :param cocotb_test_module:  Fully qualified name of python module containing cotName of the cocotb testbench in Python
     :param path2src:            Path to the folder in which all src files are available for testing
-    :param defines:             Dictionary of parameters to pass to the module [key: value, ...] - usable only in Verilog
+    :param defines:             Dictionary of parameters to pass to the module [key: value, ...]
     :param params:              Dictionary of parameters to pass to the module [key: value, ...] - value will be ignored
     :param timescale:           Tuple with Timescale value for simulation (step, accuracy)
     :param en_debug_mode:       Enable debug mode
@@ -51,14 +51,6 @@ def run_cocotb_sim_for_src_dir(
     )
 
 
-def _build_language_map() -> dict[str, str]:
-    language_mapping = {}
-    for ks, language in [((".v", ".sv"), "verilog"), ((".vhd", ".vhdl"), "vhdl")]:
-        for k in ks:
-            language_mapping[k] = language
-    return language_mapping
-
-
 def run_cocotb_sim(
     src_files: Iterable[str] | Iterable[Path],
     top_module_name: str,
@@ -70,12 +62,12 @@ def run_cocotb_sim(
     waveform_save_dst: str = "",
     build_sim_dir: str | Path | None = None,
 ) -> Path:
-    """Function for running Verilog/VHDL Simulation using COCOTB environment
-    :param src_files:           List with source files of each used Verilog/VHDL file
+    """Function for running Verilog Simulation using COCOTB environment
+    :param src_files:           List with source files of each used Verilog file
     :param top_module_name:     Name of the top module (from file)
     :param cocotb_test_module:  Fully qualified name of python module containing cotName of the cocotb testbench in Python
-    :param defines:             Dictionary of parameters to pass to the module [key: value, ...] - usable only in Verilog
-    :param params:              Dictionary of parameters to pass to the module [key: value, ...] - verilog parameters or vhdl generics
+    :param defines:             Dictionary of parameters to pass to the module [key: value, ...]
+    :param params:              Dictionary of parameters to pass to the module [key: value, ...] - verilog parameters
     :param timescale:           Tuple with Timescale value for simulation (step, accuracy)
     :param en_debug_mode:       Enable debug mode
     :param waveform_save_dst:   Path to the destination folder for saving waveform file
@@ -95,14 +87,11 @@ def run_cocotb_sim(
                 non_existent.append(s)
         raise FileNotFoundError(f"Design file does not exist {non_existent}")
 
-    runner_mapping = {"verilog": "icarus", "vhdl": "ghdl"}
-    suffix = design_sources[0].suffix
-    language_mapping = _build_language_map()
-    if suffix not in language_mapping:
-        raise ValueError(f"File ending {suffix} not supported")
+    unsupported = [source for source in design_sources if source.suffix not in (".v", ".sv")]
+    if unsupported:
+        raise ValueError(f"File ending not supported, only Verilog (.v, .sv): {unsupported}")
 
-    language = language_mapping[suffix]
-    runner = get_runner(runner_mapping[language])
+    runner = get_runner("icarus")
 
     environ["COCOTB_RESOLVE_X"] = "ZEROS"
     environ["COCOTB_LOG_LEVEL"] = "INFO" if en_debug_mode else "WARNING"
@@ -119,20 +108,13 @@ def run_cocotb_sim(
         build_sim_dir.absolute() if waveform_save_dst == "" else Path(waveform_save_dst).absolute()
     )
     build_waveform_dir.mkdir(exist_ok=True, parents=True)
-    if language == "verilog":
-        # --- Building new dump file for getting vcd file
-        plus_args = []
-        build_args = ["-s", "cocotb_iverilog_dump_v2"]
-        dump_file_src = _create_iverilog_dump_file(
-            top_module_name=top_module_name,
-            dump_dst=build_sim_dir,
-            path=build_waveform_dir,
-        )
-        design_sources.append(dump_file_src)
-    else:
-        top_module_name = top_module_name.lower()
-        build_args = []
-        plus_args = [f"--vcd={build_waveform_dir / 'waveforms'}.vcd"]
+    # --- Building new dump file for getting vcd file
+    dump_file_src = _create_iverilog_dump_file(
+        top_module_name=top_module_name,
+        dump_dst=build_sim_dir,
+        path=build_waveform_dir,
+    )
+    design_sources.append(dump_file_src)
 
     runner.build(
         sources=design_sources,
@@ -140,7 +122,7 @@ def run_cocotb_sim(
         always=True,
         clean=False,
         waves=True,
-        build_args=build_args,
+        build_args=["-s", "cocotb_iverilog_dump_v2"],
         defines=defines,
         parameters=params,
         timescale=timescale,
@@ -150,9 +132,8 @@ def run_cocotb_sim(
     runner.test(
         hdl_toplevel=top_module_name,
         test_module=[cocotb_test_module],
-        hdl_toplevel_lang=language,
+        hdl_toplevel_lang="verilog",
         gui=False,
-        plusargs=plus_args,
         waves=True,
         parameters=params,
         timescale=timescale,
