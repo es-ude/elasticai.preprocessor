@@ -21,33 +21,27 @@ class RescalerSettings:
     """Dataclass for defining the processing module to redefine data samples of the input data stream
     Attributes:
         method:             Output rescaling method: RescalerTargets or string -> ["fxp", "int_sym", "int_asym"]
-        scale_safe:         Safety margin on the value range (>= 1.0). Values > 1.0 leave headroom, so unseen data
-                            clips less often when fixed parameters are used (costs resolution).
         total_bits:         Total bitwidth at output
         frac_bits:          Fraction bitwidth at output (only relevant for FxP, defines the value of one LSB)
         is_signed:          Signed data type at output
-        scale_pow2:         Scaling factor is rounded up to a power of two, so hardware only needs a shift
-                            (rounding is then half-up: (x + (1 << (s-1))) >> s). Costs up to 50% of the output range.
+        use_uprounding:     The scaling factor is a power of two (hardware: bit shift, rounding half-up).
+                            True: the next larger one is used, calibration data never clips (costs up to 50% of
+                            the output range). False: the next smaller or larger one with the lower squared error
+                            on the calibration data (clipping included).
         is_signed_in:       Signed data type at input (hardware design only). None: taken from the argument
                             `is_signed` of `create_design` (the data format of the pipeline at this stage).
-        scale_mult_bits:    Bitwidth of the integer multiplier if the scale is NOT a power of two
-                            (hardware: q = round(x * mult / 2**mult_shift) + zero_point)
     """
 
     method: RescalerTargets | str
-    scale_safe: float
     total_bits: int
     frac_bits: int
     is_signed: bool
-    scale_pow2: bool = False
+    use_uprounding: bool = False
     is_signed_in: bool | None = None
-    scale_mult_bits: int = 16
 
     def __post_init__(self) -> None:
         if isinstance(self.method, str):
             self.method = RescalerTargets(self.method.lower())
-        if self.scale_mult_bits < 2:
-            raise ValueError("scale_mult_bits must be >= 2")
 
     @property
     def lsb(self) -> float:
@@ -60,28 +54,24 @@ class RescalerSettings:
 
 
 RescalerSettingsDefault = RescalerSettings(
-    method=RescalerTargets.FxP, scale_safe=1.0, total_bits=8, frac_bits=2, is_signed=False
+    method=RescalerTargets.FxP, total_bits=8, frac_bits=2, is_signed=False
 )
 
 
 @dataclass(frozen=True)
 class RescalerHwParams:
     """Integer parameters of the affine mapping, as they are used in hardware (C / Verilog)
-    q = clip(round(x * mult / 2**mult_shift) + zero_point, qmin, qmax)
+    shift > 0:  q = clip(((x + 2**(shift-1)) >> shift) + zero_point, qmin, qmax)
+    shift <= 0: q = clip((x << -shift) + zero_point, qmin, qmax)
     Attributes:
         zero_point: Offset added after scaling
-        mult:       Integer multiplier (1 or 2**-shift if the scale is a power of two)
-        mult_shift: Right shift after multiplication (0 for a left shift)
-        shift:      Exponent of the scale (scale = 2**shift, > 0: right shift, < 0: left shift),
-                    None if the scale is not a power of two
+        shift:      Exponent of the scale (scale = 2**shift, > 0: right shift, < 0: left shift)
         qmin:       Lowest output code (includes the symmetric range)
         qmax:       Highest output code
     """
 
     zero_point: int
-    mult: int
-    mult_shift: int
-    shift: int | None
+    shift: int
     qmin: int
     qmax: int
 
@@ -90,15 +80,20 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
     _settings: RescalerSettings
     _arith: FxpArithmetic
     _allowed_input_types = ["int"]
+    # exact scaling factor of the calibration, only the power of two `2**_shift` is used for the data
     _scaling_factor: float = 1.0
+    _shift: int = 0
     _zero_point: float = 0.0
+    # calibration data (values, counts), only collected without up-rounding
+    _histogram: tuple[np.ndarray, np.ndarray] | None = None
 
     def __init__(self, settings: RescalerSettings, update_params: bool = True) -> None:
         """Class for rescaling integer input data (e.g. ADC output) onto the value range of the model quantization.
-        The scaling factor and zero point are calibrated in train mode and fixed in eval mode.
-            fxp:            q = clip(round(x / scale) + zero_point, q_lo, q_hi) * 2**-frac_bits
-            only-integer:   q = clip(round(x / scale) + zero_point, q_lo, q_hi)
-            hardware:       q = clip(round(x * mult / 2**mult_shift) + zero_point, q_lo, q_hi)
+        The scaling factor and the zero point are calibrated in train mode and fixed in eval mode.
+        The exact scaling factor `scale` is kept, the data is scaled with its power of two `2**shift`.
+            fxp:            q = clip(floor(x / 2**shift + 0.5) + zero_point, q_lo, q_hi) * 2**-frac_bits
+            only-integer:   q = clip(floor(x / 2**shift + 0.5) + zero_point, q_lo, q_hi)
+            hardware:       q = clip(((x + 2**(shift-1)) >> shift) + zero_point, q_lo, q_hi)
         :param settings:        Settings for defining the properties of the data rescaling method
         :param update_params:   Boolean with the initial mode: updating the scaling and bias params (true, train mode)
                                 or fixed params (false, eval mode)
@@ -118,18 +113,22 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
         )
 
     def apply_params(self, scaling: float, bias: float) -> None:
-        """Applying custom params for rescaling (disables further calibration)"""
-        if self._settings.scale_pow2 and not self._is_pow2(scaling):
-            raise ValueError(f"scaling must be a power of two if scale_pow2 is set, got {scaling}")
+        """Applying custom params for rescaling (disables further calibration)
+        :param scaling:     Exact scaling factor (> 0). The data is scaled with a power of two: the next larger one
+                            with `use_uprounding`, otherwise the nearest one (no data to compare the errors)
+        :param bias:        Zero point, used as given
+        :return:            None
+        """
+        if not scaling > 0:
+            raise ValueError(f"scaling must be positive, got {scaling}")
+        exponent = math.log2(scaling)
         self._scaling_factor = scaling
+        self._shift = math.ceil(exponent) if self._settings.use_uprounding else round(exponent)
         self._zero_point = bias
         self._range = None
+        self._histogram = None
         self._calibrated = True
         self.eval()
-
-    @staticmethod
-    def _is_pow2(value: float) -> bool:
-        return value > 0 and math.frexp(value)[0] == 0.5
 
     def get_hw_params(self) -> RescalerHwParams:
         """Integer parameters of the mapping for the hardware design (C / Verilog)"""
@@ -140,29 +139,12 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
         qmin, qmax, _ = self._get_int_range_and_dtype()
         if self._settings.symmetric_range:
             qmin = -qmax
-        if self._settings.scale_pow2:
-            shift = int(round(math.log2(self._scaling_factor)))
-            mult, mult_shift = (1, shift) if shift > 0 else (2**-shift, 0)
-        else:
-            shift = None
-            mult, mult_shift = self._dyadic_inverse(self._scaling_factor, self._settings.scale_mult_bits)
         return RescalerHwParams(
             zero_point=int(round(self._zero_point)),
-            mult=mult,
-            mult_shift=mult_shift,
-            shift=shift,
+            shift=self._shift,
             qmin=qmin,
             qmax=qmax,
         )
-
-    @staticmethod
-    def _dyadic_inverse(scale: float, mult_bits: int) -> tuple[int, int]:
-        inverse = 1.0 / scale
-        mult_shift = max(mult_bits - 1 - math.floor(math.log2(inverse)), 0)
-        mult = max(int(round(inverse * 2**mult_shift)), 1)
-        while mult % 2 == 0 and mult_shift > 0:
-            mult, mult_shift = mult // 2, mult_shift - 1
-        return mult, mult_shift
 
     def _get_int_range_and_dtype(self) -> tuple[int, int, np.dtype]:
         total_bits = self._settings.total_bits
@@ -178,46 +160,65 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
     def _get_min_max(x: np.ndarray) -> tuple[float, float]:
         return float(np.min(x)), float(np.max(x))
 
-    def _safe_scale(self, value_range: float, code_range: float) -> float:
-        if value_range <= 1e-12:
-            return 1.0
-        scale = value_range / code_range * self._settings.scale_safe
-        if self._settings.scale_pow2:
-            scale = 2.0 ** math.ceil(math.log2(scale))
-        return scale
-
-    def _calibrate_affine(self, xmin: float, xmax: float) -> tuple[float, float]:
+    def _value_and_code_range(self, xmin: float, xmax: float) -> tuple[float, float]:
+        """Input range which has to be mapped onto the given output code range"""
         qmin, qmax, _ = self._get_int_range_and_dtype()
-        scale = self._safe_scale(xmax - xmin, qmax - qmin)
-        zero_point = round((qmin + qmax) / 2 - (xmin + xmax) / 2 / scale)
-        return scale, float(zero_point)
+        if self._settings.method != RescalerTargets.IntSym:
+            return xmax - xmin, qmax - qmin
+        half_range = qmax if self._settings.is_signed else qmax - (qmax + 1) // 2
+        return max(abs(xmin), abs(xmax)), half_range
 
-    def _calibrate_sym(self, xmin: float, xmax: float) -> tuple[float, float]:
-        _, qmax, _ = self._get_int_range_and_dtype()
-        max_abs = max(abs(xmin), abs(xmax))
+    def _zero_point_for(self, scale: float, xmin: float, xmax: float) -> float:
+        qmin, qmax, _ = self._get_int_range_and_dtype()
+        if self._settings.method != RescalerTargets.IntSym:
+            return float(round((qmin + qmax) / 2 - (xmin + xmax) / 2 / scale))
+        return 0.0 if self._settings.is_signed else float((qmax + 1) // 2)
 
-        if self._settings.is_signed:
-            zero_point = 0
-            half_range = qmax
-        else:
-            zero_point = (qmax + 1) // 2
-            half_range = qmax - zero_point
-        return self._safe_scale(max_abs, half_range), float(zero_point)
+    def _squared_error(self, scale: float, xmin: float, xmax: float) -> float:
+        """Error of the reconstructed calibration data (rounding and clipping)"""
+        assert self._histogram is not None
+        values, counts = self._histogram
+        qmin, qmax, _ = self._get_int_range_and_dtype()
+        if self._settings.symmetric_range:
+            qmin = -qmax
+        zero_point = self._zero_point_for(scale, xmin, xmax)
+        codes = np.clip(np.floor(values / scale + 0.5) + zero_point, qmin, qmax)
+        return float(np.sum(counts * np.square(values - (codes - zero_point) * scale)))
 
-    def _set_range(self, xmin: float, xmax: float) -> None:
-        self._range = (xmin, xmax)
-        if self._settings.method == RescalerTargets.IntSym:
-            self._scaling_factor, self._zero_point = self._calibrate_sym(xmin, xmax)
-        else:
-            self._scaling_factor, self._zero_point = self._calibrate_affine(xmin, xmax)
-        self._calibrated = True
+    def _exact_scale(self, xmin: float, xmax: float) -> float:
+        value_range, code_range = self._value_and_code_range(xmin, xmax)
+        return value_range / code_range if value_range > 1e-12 else 1.0
+
+    def _select_shift(self, scale: float, xmin: float, xmax: float) -> int:
+        """Exponent of the power of two which replaces the exact scale"""
+        upper = math.ceil(math.log2(scale))
+        if self._settings.use_uprounding or 2.0**upper == scale:
+            return upper
+        # `min` keeps the larger scale if both errors are equal
+        return min((upper, upper - 1), key=lambda shift: self._squared_error(2.0**shift, xmin, xmax))
+
+    def _collect(self, x: np.ndarray) -> None:
+        values, counts = np.unique(x.astype(np.float64), return_counts=True)
+        if self._histogram is not None:
+            values = np.concatenate([self._histogram[0], values])
+            counts = np.concatenate([self._histogram[1], counts])
+            values, index = np.unique(values, return_inverse=True)
+            counts = np.bincount(index, weights=counts)
+        self._histogram = values, counts
 
     def _calibrate(self, x: np.ndarray) -> None:
-        """Calibration in train mode: the value range is accumulated over all calls"""
+        """Calibration in train mode: the value range (and the data without up-rounding) is accumulated over
+        all calls"""
         xmin, xmax = self._get_min_max(x)
         if self._range is not None:
             xmin, xmax = min(xmin, self._range[0]), max(xmax, self._range[1])
-        self._set_range(xmin, xmax)
+        if not self._settings.use_uprounding:
+            self._collect(x)
+        self._range = (xmin, xmax)
+        self._scaling_factor = self._exact_scale(xmin, xmax)
+        self._shift = self._select_shift(self._scaling_factor, xmin, xmax)
+        self._zero_point = self._zero_point_for(2.0**self._shift, xmin, xmax)
+        self._calibrated = True
 
     def _check_input(self, x: np.ndarray, allow_empty: bool = False) -> None:
         if x.dtype.kind not in "iu":
@@ -226,9 +227,8 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
             raise ValueError("Input data must not be empty")
 
     def _scale_and_round(self, x: np.ndarray) -> np.ndarray:
-        scaled = x.astype(np.float64) / self._scaling_factor
-        rounded = np.floor(scaled + 0.5) if self._settings.scale_pow2 else np.round(scaled)
-        return rounded + self._zero_point
+        scaled = x.astype(np.float64) / 2.0**self._shift
+        return np.floor(scaled + 0.5) + self._zero_point
 
     def _check_calibrated(self) -> None:
         if not self._training and not self._calibrated:
@@ -297,9 +297,9 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
         if self._training:
             self.forward_float(codes)
         hw = self.get_hw_params()
-        prod = codes.astype(np.int64) * hw.mult
+        wide = codes.astype(np.int64)
         # same arithmetic as the Verilog block: rounding half-up, zero point added after the shift
-        q = (prod + (1 << (hw.mult_shift - 1))) >> hw.mult_shift if hw.mult_shift > 0 else prod
+        q = (wide + (1 << (hw.shift - 1))) >> hw.shift if hw.shift > 0 else wide << -hw.shift
         return np.clip(q + hw.zero_point, hw.qmin, hw.qmax).astype(np.int64)
 
     def __call__(self, x: DataTransient) -> DataTransient:
@@ -366,7 +366,6 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
             settings=self._settings,
             path2save=path2save,
             bitwidth_input=bitwidth_input,
-            scaling_factor=self._scaling_factor,
             zero_point=float(hw.zero_point),
             is_signed_in=is_signed_in,
             shift=hw.shift,
@@ -377,26 +376,14 @@ class Rescaler(PreprocessingModule[DataTransient, DataTransient]):
     ) -> None:
         from elasticai.preprocessor_plugins.adc.utils import load_and_plugin
 
-        vtype = "rescaler"
         params = {
             "BITWIDTH_IN": bitwidth_input,
             "IS_SIGNED_IN": int(is_signed_in),
             "BITWIDTH_OUT": self._settings.total_bits,
             "IS_SIGNED_OUT": int(self._settings.is_signed),
             "NUM_SAMPLES": 1,
+            "SHIFT": hw.shift,
             "ZERO_POINT": hw.zero_point,
             "SYMMETRIC_RANGE": int(self._settings.symmetric_range),
         }
-
-        if self._settings.scale_pow2:
-            vtype += "_pow2"
-            params["SHIFT"] = hw.shift
-        else:
-            if not 0 < hw.mult < 2**31:
-                raise ValueError(
-                    "The scale cannot be realized in the Verilog block (multiplier out of range)"
-                )
-            vtype += "_mult"
-            params["SCALE_MULT"] = hw.mult
-            params["SCALE_SHIFT"] = hw.mult_shift
-        load_and_plugin(type=vtype, id=id, params=params, path2save=path2save)
+        load_and_plugin(type="rescaler", id=id, params=params, path2save=path2save)

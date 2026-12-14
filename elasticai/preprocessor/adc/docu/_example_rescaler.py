@@ -9,9 +9,7 @@ from elasticai.preprocessor.sequential import CreateSequentialSettings
 
 
 def process_data(data: Data) -> Data:
-    sets = RescalerSettings(
-        method=RescalerTargets.FxP, scale_safe=1.0, total_bits=8, frac_bits=7, is_signed=True
-    )
+    sets = RescalerSettings(method=RescalerTargets.FxP, total_bits=8, frac_bits=7, is_signed=True)
 
     dut = PreprocessingSequential(
         Rescaler(settings=sets),
