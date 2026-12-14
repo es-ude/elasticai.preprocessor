@@ -1,122 +1,7 @@
-from itertools import chain
-
 import pytest
 from hypothesis import given, settings, strategies
 
 from elasticai.preprocessor.arithmetic.fxp_converter import FxpConverter, FxpParams
-
-
-@pytest.mark.parametrize(
-    "total_bits, frac_bits, signed, number, check",
-    list(
-        chain(
-            [
-                (total, frac, True, number, check)
-                for total, frac, number, check in [
-                    (2, 0, 1, '"01"'),
-                    (2, 1, -1, '"11"'),
-                    (4, 2, 1, '"0001"'),
-                    (4, 2, -1, '"1111"'),
-                    (4, 2, -3, '"1101"'),
-                    (8, 4, -98, '"10011110"'),
-                    (8, 4, 35, '"00100011"'),
-                ]
-            ],
-            [
-                (total, frac, False, number, check)
-                for total, frac, number, check in [
-                    (2, 0, 3, '"11"'),
-                    (4, 0, 1, '"0001"'),
-                    (4, 0, 15, '"1111"'),
-                    (4, 0, 13, '"1101"'),
-                    (8, 0, 165, '"10100101"'),
-                    (8, 0, 35, '"00100011"'),
-                ]
-            ],
-        )
-    ),
-)
-def test_convert_integer_to_binary_vhdl(
-    total_bits: int, frac_bits: int, signed: bool, number: int, check: str
-):
-    rslt = FxpConverter(
-        FxpParams(total_bits=total_bits, frac_bits=frac_bits, signed=signed)
-    ).integer_to_binary_string_vhdl(number)
-    assert rslt == check
-
-
-@pytest.mark.parametrize(
-    "total_bits, frac_bits, number, check",
-    [
-        (2, 0, 1, 'X"1"'),
-        (2, 1, -1, 'X"3"'),
-        (4, 2, 1, 'X"1"'),
-        (4, 2, -1, 'X"F"'),
-        (4, 2, -3, 'X"D"'),
-        (8, 4, -99, 'X"9D"'),
-        (8, 4, 35, 'X"23"'),
-    ],
-)
-def test_convert_integer_to_hex_vhdl(total_bits: int, frac_bits: int, number: int, check: str):
-    rslt = FxpConverter(FxpParams(total_bits=total_bits, frac_bits=frac_bits)).integer_to_hex_string_vhdl(
-        number
-    )
-    assert rslt == check
-
-
-@pytest.mark.parametrize(
-    "total_bits, frac_bits, number, check",
-    [
-        (4, 0, 1, 'X"1"'),
-        (4, 0, 15, 'X"F"'),
-        (4, 0, 3, 'X"3"'),
-        (8, 0, 99, 'X"63"'),
-        (8, 0, 35, 'X"23"'),
-    ],
-)
-def test_convert_unsigned_int_to_hex_vhdl(total_bits: int, frac_bits: int, number: int, check: str):
-    rslt = FxpConverter(
-        FxpParams(total_bits=total_bits, frac_bits=frac_bits, signed=False)
-    ).integer_to_hex_string_vhdl(number)
-    assert rslt == check
-
-
-@pytest.mark.parametrize(
-    "total_bits, frac_bits, number, check",
-    [
-        (2, 0, 1.0, '"01"'),
-        (2, 1, -1.0, '"10"'),
-        (4, 2, 1.0, '"0100"'),
-        (4, 2, -1.0, '"1100"'),
-        (4, 2, -0.75, '"1101"'),
-        (8, 4, -4.6, '"10110110"'),
-        (8, 4, 2.4, '"00100110"'),
-    ],
-)
-def test_convert_rational_to_binary_vhdl(total_bits: int, frac_bits: int, number: int, check: str):
-    rslt = FxpConverter(
-        FxpParams(total_bits=total_bits, frac_bits=frac_bits)
-    ).rational_to_binary_string_vhdl(number)
-    assert rslt == check
-
-
-@pytest.mark.parametrize(
-    "total_bits, frac_bits, number, check",
-    [
-        (2, 0, 1.0, 'X"1"'),
-        (2, 1, -1.0, 'X"2"'),
-        (4, 2, 1.0, 'X"4"'),
-        (4, 2, -1.0, 'X"C"'),
-        (4, 2, -0.75, 'X"D"'),
-        (8, 4, -4.6, 'X"B6"'),
-        (8, 4, 2.4, 'X"26"'),
-    ],
-)
-def test_convert_rational_to_hex_vhdl(total_bits: int, frac_bits: int, number: int, check: str):
-    rslt = FxpConverter(
-        FxpParams(total_bits=total_bits, frac_bits=frac_bits)
-    ).rational_to_hex_string_vhdl(number)
-    assert rslt == check
 
 
 @pytest.mark.parametrize(
@@ -353,7 +238,7 @@ def test_convert_rational_to_hex_array_verilog(
         (2, 0, True, "10", -2),
     ],
 )
-def test_convert_binary_vhdl_to_integer(
+def test_convert_binary_to_integer(
     total_bits: int, frac_bits: int, signed: bool, number: str, expected: str
 ):
     rslt = FxpConverter(
@@ -365,20 +250,20 @@ def test_convert_binary_vhdl_to_integer(
 @pytest.mark.parametrize(
     "total_bits, frac_bits, signed, number, expected",
     [
-        (2, 0, True, '"01"', 1.0),
-        (2, 0, False, '"11"', 3.0),
-        (2, 1, True, '"10"', -1.0),
-        (4, 2, True, '"0100"', 1.0),
+        (2, 0, True, "01", 1.0),
+        (2, 0, False, "11", 3.0),
+        (2, 1, True, "10", -1.0),
+        (4, 2, True, "0100", 1.0),
         (4, 2, True, "4'b0100", 1.0),
-        (4, 2, True, '"1100"', -1.0),
-        (4, 2, True, '"1101"', -0.75),
+        (4, 2, True, "1100", -1.0),
+        (4, 2, True, "1101", -0.75),
         (4, 2, True, "4'b1101", -0.75),
-        (8, 4, True, '"10110110"', -4.625),
-        (8, 4, True, '"00100110"', 2.375),
+        (8, 4, True, "10110110", -4.625),
+        (8, 4, True, "00100110", 2.375),
         (8, 4, True, "8'b00100110", 2.375),
     ],
 )
-def test_convert_binary_vhdl_to_float(
+def test_convert_binary_to_float(
     total_bits: int, frac_bits: int, signed: bool, number: str, expected: str
 ):
     rslt = FxpConverter(
@@ -403,10 +288,6 @@ def test_convert_binary_string_to_rational_back(
         )
     )
     val = val0 * config._config.minimum_step_as_rational
-    bin_vhdl_out = config.rational_to_binary_string_vhdl(val)
-    val_vhdl_out = config.binary_to_rational(bin_vhdl_out)
-    assert val == val_vhdl_out
-
     bin_verilog_out = config.rational_to_binary_string_verilog(val)
     val_verilog_out = config.binary_to_rational(bin_verilog_out)
     assert val == val_verilog_out
@@ -425,10 +306,6 @@ def test_convert_binary_string_to_integer_back(
     val = data.draw(
         strategies.integers(min_value=params.minimum_as_integer, max_value=params.maximum_as_integer)
     )
-    bin_vhdl_out = config.integer_to_binary_string_vhdl(val)
-    val_vhdl_out = config.binary_to_integer(bin_vhdl_out)
-    assert val == val_vhdl_out
-
     bin_verilog_out = config.integer_to_binary_string_verilog(val)
     val_verilog_out = config.binary_to_integer(bin_verilog_out)
     assert val == val_verilog_out
