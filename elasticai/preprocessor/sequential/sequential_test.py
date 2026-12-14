@@ -19,6 +19,15 @@ from elasticai.preprocessor.sequential import (
 from elasticai.preprocessor.translation.cocotb_tmp import temporary_directory
 
 
+def write_design(path2save: Path, name: str, id: str) -> None:
+    """Text file and a Verilog module with the sample interface, as the frame of the chain needs it"""
+    (path2save / f"{name}_{id}.txt").write_text("Hallo Welt!\n")
+    (path2save / f"{name}_{id}.v").write_text(
+        f"module {name.upper()}_{id}(\n    input wire DO_CALC,\n    input wire DATA_IN,\n"
+        "    output wire DATA_VALID,\n    output wire DATA_OUT\n);\nendmodule\n"
+    )
+
+
 @dataclass
 class SettingsAmplifier:
     gain: float
@@ -41,8 +50,7 @@ class Amplifier(PreprocessingModule[DataTransient, DataTransient]):
         return self._settings.gain * x
 
     def create_design(self, id: str, **settings: CreateSequentialSettings):
-        with open(settings["path2save"] / f"amplifier_{id}.txt", "w") as f:
-            f.write("Hallo Welt!\n")
+        write_design(settings["path2save"], "amplifier", id)
 
 
 @dataclass
@@ -67,8 +75,7 @@ class Offset(PreprocessingModule[DataTransient, DataTransient]):
         return self._settings.offset + x
 
     def create_design(self, id: str, **settings: CreateSequentialSettings):
-        with open(settings["path2save"] / f"adder_off_{id}.txt", "w") as f:
-            f.write("Hallo Welt!\n")
+        write_design(settings["path2save"], "adder_off", id)
 
 
 @pytest.fixture
@@ -254,6 +261,7 @@ class Recorder(Offset):
 
     def create_design(self, id: str, **settings):
         self.built = self._design_input_format()
+        write_design(settings["path2save"], "recorder", id)
 
 
 def test_sequential_create_design_passes_output_format() -> None:

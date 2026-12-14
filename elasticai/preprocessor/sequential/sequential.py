@@ -22,7 +22,9 @@ class CreateSequentialSettings:
 
     Attributes:
         target:         Definition of the hardware target to build (supported TargetsBuildPlatform)
-        path2build:     Path to build output directory
+        path2build:     Path to build output directory, the files of the modules are written to `src`
+        add_skeleton:   FPGA only: additionally writing `SKELETON_PREPROCESSOR` for operating the chain
+                        (with the hash of the Verilog files)
 
     The data format is not set here: it is defined by the first module (`ConversionResampler`) or taken from
     the last quantized run of the pipeline.
@@ -30,6 +32,7 @@ class CreateSequentialSettings:
 
     target: str | BuildPlatformTargets
     path2build: Path
+    add_skeleton: bool = False
 
 
 class PreprocessingSequential:
@@ -135,29 +138,50 @@ class PreprocessingSequential:
         path2src = settings.path2build / "src"
         path2src.mkdir(exist_ok=True, parents=True)
         total_bits, is_signed = input_format
+        is_verilog = settings.target in (BuildPlatformTargets.FPGA, BuildPlatformTargets.ASIC)
+        stages = []
         for idx, module in enumerate(self.modules):
             if not hasattr(module, "create_design"):
                 raise AttributeError(f"module {module} has no `create_design` method")
             self._logger.debug(f"\nCreate hardware design for {module}")
             module.set_input_format(total_bits, is_signed)
+            if is_verilog:
+                for old in path2src.glob(f"*_{idx}.v"):
+                    old.unlink()
             module.create_design(
                 id=f"{idx}",
                 target=settings.target.value,
                 path2save=path2src,
             )
             # the next module gets the output format of this one (None: the format is kept)
+            bits_in, signed_in = total_bits, is_signed
             bits, signed = module._output_format(total_bits, is_signed)
             if bits is not None:
                 total_bits, is_signed = bits, signed
+            if is_verilog:
+                stages.append((self._find_design(path2src, idx), bits_in, signed_in, total_bits))
 
         # the frame around the modules needs the formats of both ends of the chain
-        self._create_sequential(
-            settings=settings,
-            input_format=input_format,
-            output_format=(total_bits, is_signed),
-            num_inputs=1,
-            num_outputs=1,
-        )
+        if is_verilog:
+            self._create_sequential_verilog(settings, stages, input_format, (total_bits, is_signed))
+        else:
+            self._create_sequential_c(
+                settings=settings,
+                input_format=input_format,
+                output_format=(total_bits, is_signed),
+                num_inputs=1,
+                num_outputs=1,
+            )
+
+    @staticmethod
+    def _find_design(path2src: Path, idx: int) -> Path:
+        """Verilog file of the module with the index, helper modules have no index in their name"""
+        files = list(path2src.glob(f"*_{idx}.v"))
+        if len(files) != 1:
+            raise ValueError(
+                f"Module {idx} has to create one Verilog design, found: {[f.name for f in files]}"
+            )
+        return files[0]
 
     def _resolve_input_format(self) -> tuple[int, bool]:
         """Bitwidth and signedness of the pipeline input, from the first module"""
@@ -168,51 +192,40 @@ class PreprocessingSequential:
                 "The input format is unknown: run the pipeline with total_bits before create_design"
             ) from error
 
-    def _create_sequential(
+    def _create_sequential_verilog(
         self,
         settings: CreateSequentialSettings,
+        stages: list[tuple[Path, int, bool, int]],
         input_format: tuple[int, bool],
         output_format: tuple[int, bool],
-        num_inputs: int,
-        num_outputs: int,
     ) -> None:
-        self._logger.debug("\nCreate sequential for doing the pre-processing")
-        match settings.target:
-            case BuildPlatformTargets.Workstation | BuildPlatformTargets.MCU:
-                create = self._create_sequential_c
-            case BuildPlatformTargets.FPGA | BuildPlatformTargets.ASIC:
-                create = self._create_sequential_verilog
-            case _:
-                raise AttributeError
-        create(
-            settings=settings,
-            input_format=input_format,
-            output_format=output_format,
-            num_inputs=num_inputs,
-            num_outputs=num_outputs,
-        )
-
-    @staticmethod
-    def _create_sequential_verilog(
-        settings: CreateSequentialSettings,
-        input_format: tuple[int, bool],
-        output_format: tuple[int, bool],
-        num_inputs: int,
-        num_outputs: int,
-    ) -> None:
+        from elasticai.preprocessor_plugins.sequential.src.chain import Stage, build_chain
         from elasticai.preprocessor_plugins.sequential.utils import load_and_plugin
 
+        self._logger.debug("\nCreate sequential for doing the pre-processing")
+        chain, num_outputs = build_chain([Stage(*stage) for stage in stages])
         load_and_plugin(
             type="sequential",
             id="0",
             params={
                 "BITWIDTH_INPUT": input_format[0],
                 "BITWIDTH_OUTPUT": output_format[0],
-                "SIZE_INPUT": num_inputs,
+                "SIZE_INPUT": 1,
                 "SIZE_OUTPUT": num_outputs,
+                "CHAIN": chain,
             },
             path2save=settings.path2build,
         )
+        if settings.add_skeleton:
+            from elasticai.preprocessor_plugins.skeleton import build_skeleton
+
+            build_skeleton(
+                path2save=settings.path2build,
+                bitwidth_in=input_format[0],
+                bitwidth_out=output_format[0],
+                signed_out=output_format[1],
+                size_output=num_outputs,
+            )
 
     @staticmethod
     def _create_sequential_c(
