@@ -13,7 +13,7 @@ typedef struct {
 
 #ifndef DEF_CALC_MAVG_THR
 #define DEF_CALC_MAVG_THR(id, input_type) \
-float calc_next_datum_moving_window_average_ ##id(input_type data, MavgWindow *window) { \
+int64_t calc_next_datum_moving_window_average_ ##id(input_type data, MavgWindow *window) { \
     input_type *win_tap = (input_type *) window->taps; \
     int64_t *sum = window->tap_sum; \
     \
@@ -21,7 +21,8 @@ float calc_next_datum_moving_window_average_ ##id(input_type data, MavgWindow *w
     win_tap[window->tap_start] = data; \
     if (++window->tap_start >= window->tap_length) window->tap_start = 0; \
     \
-    return (float)*sum / (float)window->tap_length; \
+    /* rounded towards zero like the Verilog design */ \
+    return *sum / (int64_t)window->tap_length; \
 }
 #endif//DEF_CALC_MAVG_THR
 
@@ -36,7 +37,7 @@ bool calc_thresholding_mavg_ ## id(input_type data, input_type *out) { \
         .taps = window_taps, \
         .tap_sum = &sum \
     }; \
-    *out = (input_type)floorf(calc_next_datum_moving_window_average_ ##id(data, &(win_params))); \
+    *out = (input_type)calc_next_datum_moving_window_average_ ##id(data, &(win_params)); \
     return true; \
 }
 #endif//DEF_NEW_MAVG_WINDOW_IMPL

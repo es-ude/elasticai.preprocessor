@@ -18,7 +18,7 @@ void calc_next_datum_moving_window_average_pow2_abs_ ##id(input_type data, MavgP
     int64_t *sum = window->tap_sum; \
     \
     *sum -= win_tap[window->tap_start]; \
-    win_tap[window->tap_start] = (data < 0) ? -data : data; \
+    win_tap[window->tap_start] = (data < 0) ? ~data : data; \
     *sum += win_tap[window->tap_start]; \
     if (++window->tap_start >= window->tap_length) window->tap_start = 0; \
 }
