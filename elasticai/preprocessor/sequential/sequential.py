@@ -1,7 +1,9 @@
+from copy import deepcopy
 from dataclasses import dataclass
 from enum import Enum
 from logging import Logger, getLogger
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, Self
 
 import numpy as np
@@ -122,6 +124,31 @@ class PreprocessingSequential:
             case _:
                 return f"{class_name}(\n\t{inner}\n)"
 
+    def check_hardware(self, target: BuildPlatformTargets) -> list[str]:
+        """Checking if every module has a hardware design for the target. Each design is built into a
+        temporary folder, the modules of the pipeline are not changed. The input format has to be known.
+        :param target:  Target for hardware design
+        :return:        One entry for each module which fails to build, empty: all modules can be built
+        """
+        if not len(self):
+            raise AttributeError("No pipelines are loaded")
+        total_bits, is_signed = self._resolve_input_format()
+        issues = []
+        with TemporaryDirectory() as folder:
+            for idx, module in enumerate(self.modules):
+                if not hasattr(module, "create_design"):
+                    issues.append(f"module {idx} ({module!r}): has no `create_design` method")
+                    continue
+                trial = deepcopy(module).set_input_format(total_bits, is_signed)
+                try:
+                    trial.create_design(id=f"{idx}", target=target.value, path2save=Path(folder))
+                except Exception as error:
+                    issues.append(f"module {idx} ({module!r}): {type(error).__name__}: {error}")
+                bits, signed = module._output_format(total_bits, is_signed)
+                if bits is not None:
+                    total_bits, is_signed = bits, signed
+        return issues
+
     def create_design(self, settings: CreateSequentialSettings) -> None:
         """Create the pipeline design for deploying on hardware
         :param settings:    Dataclass SettingsCreateSequential for building the hardware designs
@@ -133,6 +160,12 @@ class PreprocessingSequential:
             settings.target = BuildPlatformTargets(settings.target.lower())
 
         input_format = self._resolve_input_format()
+        # nothing is written if one of the modules has no design
+        issues = self.check_hardware(settings.target)
+        if issues:
+            raise NotImplementedError(
+                f"No hardware design for target '{settings.target.value}':\n" + "\n".join(issues)
+            )
 
         self._logger.debug("\nCreate hardware designs")
         path2src = settings.path2build / "src"
@@ -141,8 +174,6 @@ class PreprocessingSequential:
         is_verilog = settings.target in (BuildPlatformTargets.FPGA, BuildPlatformTargets.ASIC)
         stages = []
         for idx, module in enumerate(self.modules):
-            if not hasattr(module, "create_design"):
-                raise AttributeError(f"module {module} has no `create_design` method")
             self._logger.debug(f"\nCreate hardware design for {module}")
             module.set_input_format(total_bits, is_signed)
             if is_verilog:

@@ -13,6 +13,13 @@ pipeline.create_design(
 )
 ```
 
+`create_design` first builds every module into a temporary folder and raises `NotImplementedError` with all
+modules which fail, before anything is written. The same check is available on its own:
+
+```python
+pipeline.check_hardware(BuildPlatformTargets.FPGA)  # [] or one entry for each failing module
+```
+
 Generated files:
 
 ```text

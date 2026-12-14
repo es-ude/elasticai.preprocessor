@@ -11,6 +11,7 @@ from elasticai.preprocessor.downsampling import (
     DownSamplingSettings,
     DownSamplingTargets,
 )
+from elasticai.preprocessor.referencing import Referencing, ReferencingSettingsDefault
 from elasticai.preprocessor.sequential import (
     BuildPlatformTargets,
     CreateSequentialSettings,
@@ -307,6 +308,18 @@ def test_sequential_create_design_takes_input_format_of_first_module(tmp_path: P
     assert [module.built for module in modules] == [(12, False), (6, True)]
     frame = (tmp_path / "sequential_0.v").read_text()
     assert "BITWIDTH_INPUT = 12" in frame and "BITWIDTH_OUTPUT = 3" in frame
+
+
+def test_sequential_check_hardware(tmp_path: Path) -> None:
+    pipeline = PreprocessingSequential(Recorder(), Referencing(ReferencingSettingsDefault))
+    pipeline.modules[0].set_input_format(8, True)
+    issues = pipeline.check_hardware(BuildPlatformTargets.FPGA)
+    assert len(issues) == 1 and issues[0].startswith("module 1 (Referencing)")
+    with pytest.raises(NotImplementedError, match="Referencing"):
+        pipeline.create_design(
+            settings=CreateSequentialSettings(target=BuildPlatformTargets.FPGA, path2build=tmp_path)
+        )
+    assert not list(tmp_path.iterdir())
 
 
 def test_sequential_create_design_needs_a_quantized_run(tmp_path: Path) -> None:
