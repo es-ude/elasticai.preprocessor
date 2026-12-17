@@ -16,7 +16,7 @@ jobs:
     if: true
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -40,7 +40,7 @@ jobs:
 #    if: false
 #    runs-on: ubuntu-latest
 #    steps:
-#      - uses: actions/checkout@v4
+#      - uses: actions/checkout@v7
 #        with:
 #          fetch-depth: 0
 #
@@ -51,7 +51,7 @@ jobs:
 #        run: check:coverage-report
 #
 #      - name: Post coverage to PR (detailed)
-#        uses: orgoro/coverage@v3.1
+#        uses: orgoro/coverage@v3.2
 #        with:
 #          coverageFile: coverage.xml
 #          token: ${{ secrets.GITHUB_TOKEN }}
