@@ -72,7 +72,7 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
         self._logger: Logger = getLogger(__name__)
         self._settings: ThresholdSettings = settings
         if isinstance(settings.method, str):
-            self._settings.method = ThresholdTargets(settings.method)
+            self._settings.method = ThresholdTargets(settings.method.lower())
 
         self._map_hardware = {
             ThresholdTargets.Constant: "const",
