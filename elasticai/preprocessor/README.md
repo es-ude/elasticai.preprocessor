@@ -40,7 +40,7 @@ out = pipeline(codes, fs, total_bits=12)  # integer input data, signed
 | `Filtering` (FIR, biquad) | signed arithmetic |
 | `DownSampling` subsampling, simple | signed arithmetic |
 | `DownSampling` CIC | keeps the gain, signed output with `1 + num_stages * clog2(dsr)` additional bits |
-| `DownSampling` polyphase, `dsr=2` | kernel `[1, 2, 1]`, signed output with 3 additional bits |
+| `DownSampling` polyphase | `log2(dsr)` stages with kernel `[1, 1]` or `[1, 2, 1]` (`poly_order`), signed output with `1 + poly_order * log2(dsr)` additional bits |
 | `Thresholding` constant (also median_abs, mad, rms), moving average | signed arithmetic, non power of two windows round towards zero |
 | `EventDetection.get_events_quant` | unsigned hysteresis wraps below `THR_OFF` |
 | `WindowSequencer` sequence, sliding | windows always slide (the overlap is used) |
@@ -51,7 +51,7 @@ out = pipeline(codes, fs, total_bits=12)  # integer input data, signed
 Known limits of the designs, which the models reproduce (a warning is logged):
 
 - Filters, mean and moving average compute signed: unsigned codes >= 2^(total_bits-1) are read as negative.
-- The polyphase designs only implement `dsr` 1 and 2.
+- The polyphase designs need a power of two as `dsr`.
 
 Absolute values in the settings (e.g. `thr_val`) are given in codes if the input is quantized.
 
