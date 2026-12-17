@@ -203,7 +203,7 @@ class WaveformGenerator:
         else:
             self._time_duration = 2 * time_points[-1] + time_duration[-1]
             out = self.__generate_zero()
-            rms_value = 0.0
+            sum_square, num_samples = 0.0, 0
             for idx, (time_off, time_sec, wvf_type) in enumerate(
                 zip(time_points, time_duration, waveform_select)
             ):
@@ -211,14 +211,15 @@ class WaveformGenerator:
                 do_polarity = polarity_cathodic[idx] if not len(polarity_cathodic) == 0 else False
                 waveform = self.__select_waveform_template(time_sec, wvf_type, do_polarity)
                 out[time_xpos : time_xpos + waveform.size] += waveform
-                rms_value = np.sqrt(np.sum(np.square(waveform)) / waveform.size)
+                sum_square += float(np.sum(np.square(waveform)))
+                num_samples += waveform.size
 
             time = np.linspace(0, out.size, out.size, endpoint=False) / self._sampling_rate
             return WaveformSignal(
                 time=time,
                 signal=out,
                 fs=self._sampling_rate,
-                rms=rms_value,
+                rms=float(np.sqrt(sum_square / num_samples)) if num_samples else 0.0,
             )
 
     def generate_waveform_quant_fxp(

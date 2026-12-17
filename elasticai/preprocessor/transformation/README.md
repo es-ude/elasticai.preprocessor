@@ -7,7 +7,7 @@ function).
 
 | `method`                         | String       | Output                                                                              |
 | -------------------------------- | ------------ | ----------------------------------------------------------------------------------- |
-| `TransformationTargets.FFT`      | `"fft"`      | Amplitude spectrum of the positive frequencies: `2 / (N // 2) * abs(FFT(w * x))` with `N` samples, DC value halved |
+| `TransformationTargets.FFT`      | `"fft"`      | Amplitude spectrum of the positive frequencies: `2 / sum(w) * abs(FFT(w * x))`, DC value halved (a sine with amplitude `A` gives `A`) |
 | `TransformationTargets.imagFFT`  | `"fft_imag"` | Complex spectrum of the positive frequencies (`numpy.fft.rfft(w * x)`)              |
 
 The window `w` is selected with `method_window`:

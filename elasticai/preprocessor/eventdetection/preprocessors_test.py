@@ -130,7 +130,7 @@ def test_sda_eed(settings: EventPreprocessorSettings, signal: np.ndarray):
     assert rslt.size == signal.size
     np.testing.assert_array_equal(rslt, check)
     assert rslt.min() >= 0.0
-    assert rslt.max() < 0.92
+    assert rslt.max() < 1.2
 
 
 def test_sda_spb_none(settings: EventPreprocessorSettings, signal: np.ndarray):

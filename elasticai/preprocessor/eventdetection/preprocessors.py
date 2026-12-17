@@ -108,7 +108,7 @@ class EventPreprocessor:
             Wn=2 * self._settings.f_filt[0] / self._settings.sampling_rate,
             ftype="butter",
             btype="highpass",
-            analog=True,
+            analog=False,
             output="ba",
         )
         return np.square(np.array(lfilter(filter[0], filter[1], xin)))
