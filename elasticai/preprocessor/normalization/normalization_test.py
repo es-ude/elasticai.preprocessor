@@ -289,6 +289,25 @@ def test_create_c_zscore():
         }
 
 
+@pytest.mark.parametrize("method", list(DataNormalizationTargets))
+def test_constant_signal_and_unchanged_settings(method: DataNormalizationTargets):
+    sets = DataNormalizationSettings(method=method, peak_mode=0)
+    result = DataNormalization(sets).forward_float(np.zeros((2, 8)))
+    assert np.all(np.isfinite(result))
+    assert sets.peak_mode == 0
+
+
+def test_quantized_run_keeps_tensor():
+    torch = pytest.importorskip("torch")
+    sets = DataNormalizationSettings(method=DataNormalizationTargets("minmax"), peak_mode=2)
+    data = torch.tensor([[1, -4, 2], [3, 0, -1]])
+    result = DataNormalization(sets, ops=TorchOperations())(
+        DataTransient(data=data, sampling_rate=1.0, total_bits=8, is_signed=True)
+    )
+    assert isinstance(result.data, torch.Tensor) and result.total_bits is None
+    torch.testing.assert_close(result.data[0], torch.tensor([0.25, -1.0, 0.5], dtype=torch.float64))
+
+
 DATA = np.array([[1.0, -5.0, 3.0], [-2.0, 2.0, 0.5]])
 
 
