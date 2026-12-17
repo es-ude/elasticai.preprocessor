@@ -15,7 +15,17 @@ class MathOperations(ABC):
         ...
 
     @abstractmethod
+    def from_numpy(self, x: np.ndarray) -> Any:
+        """Converting a numpy array into an array of this library"""
+        ...
+
+    @abstractmethod
     def abs(self, x: Any) -> Any: ...
+
+    @abstractmethod
+    def nonzero(self, x: Any) -> Any:
+        """Replacing zeros by one, for dividing by a scale value"""
+        ...
 
     @abstractmethod
     def max(self, x: Any) -> Any: ...
@@ -48,8 +58,14 @@ class NumpyOperations(MathOperations):
     def is_array(self, x: Any) -> bool:
         return isinstance(x, np.ndarray)
 
+    def from_numpy(self, x: np.ndarray) -> np.ndarray:
+        return x
+
     def abs(self, x: np.ndarray) -> np.ndarray:
         return np.abs(x)
+
+    def nonzero(self, x: np.ndarray) -> np.ndarray:
+        return np.where(x == 0, 1, x)
 
     def max(self, x: np.ndarray) -> np.ndarray:
         return np.max(x, axis=-1, keepdims=True)
@@ -91,8 +107,14 @@ class TorchOperations(MathOperations):
     def is_array(self, x: Any) -> bool:
         return isinstance(x, self._torch.Tensor)
 
+    def from_numpy(self, x: np.ndarray) -> Any:
+        return self._torch.from_numpy(x)
+
     def abs(self, x: Any) -> Any:
         return self._torch.abs(x)
+
+    def nonzero(self, x: Any) -> Any:
+        return self._torch.where(x == 0, self._torch.ones_like(x), x)
 
     def max(self, x: Any) -> Any:
         return self._torch.amax(x, dim=-1, keepdim=True)

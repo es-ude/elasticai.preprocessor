@@ -19,7 +19,7 @@ Notes:
 
 - `Minmax` scales with the peak value only (no offset removal). It is **not** the `(x - min) / (max - min)` scaling.
 - `MedinanMAD` is the (misspelled) name of the enum member for the string `"medianmad"`.
-- There is no protection against division by zero. A constant signal (standard deviation, MAD or norm equal to zero) results in `inf` or `NaN`.
+- A scale value of zero (constant signal: standard deviation or MAD, zero signal: peak value or norm) is replaced by one. The output is then `0` (`0.5` for `Zeroone`) instead of `inf` or `NaN`.
 
 ### Peak mode
 
@@ -31,7 +31,7 @@ Notes:
 | `DataNormalizationPeakMode.Min` (1)  | `abs(min(x))`     |
 | `DataNormalizationPeakMode.AbsMax` (2) | `max(abs(x))`   |
 
-The methods `Minmax` and `Zeroone` currently always use `AbsMax` and set `peak_mode` in the settings to `AbsMax` when `forward_float()` is called. All other methods do not use the peak value.
+The methods `Minmax` and `Zeroone` always use `AbsMax`, independent of `peak_mode`; the settings are not changed. All other methods do not use the peak value.
 
 ### Input shapes
 
@@ -96,6 +96,8 @@ y = dut.forward_float(torch.randn(10, 500))
 ```
 
 An input which does not fit the selected operations raises a `TypeError`.
+The output has the array type of the operations, also in a quantized run (`total_bits` set): with `TorchOperations`
+the integer codes are normalized to a `torch` tensor (`float64`).
 
 Notes:
 
@@ -109,7 +111,7 @@ The input format (`total_bitwidth`, `is_signed`) is the one of the last quantize
 
 | `target` (case-insensitive) | Status                                                      |
 | --------------------------- | ----------------------------------------------------------- |
-| `"mcu"`, `"pc"`             | C code for `Minmax` (only with `peak_mode=AbsMax`) and `Zscore` |
+| `"mcu"`, `"pc"`             | C code for `Minmax` and `Zscore` |
 | `"fpga"`                    | not implemented yet (`NotImplementedError`)                 |
 
 Requirements and behaviour:

@@ -3,6 +3,8 @@ from enum import Enum, IntEnum
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from elasticai.preprocessor._basics import DataTransient, PreprocessingModule
 
 from ._mathops import MathOperations, NumpyOperations
@@ -84,6 +86,15 @@ class DataNormalization(PreprocessingModule[DataTransient, DataTransient]):
         else:
             raise NotImplementedError("Selected mode is not available.")
 
+    def forward_quant(self, x: Any, total_bits: int, is_signed: bool) -> Any:
+        """Normalizing integer codes, the output is not quantized and has the array type of the operations
+        :param x:           Numpy array with integer codes
+        :param total_bits:  Integer with total bitwidth of the input codes
+        :param is_signed:   Boolean if the input codes are signed
+        :return:            Normalized values (numpy array or torch tensor, float64)
+        """
+        return self.forward_float(self._ops.from_numpy(np.asarray(x, dtype=np.float64)))
+
     def __call__(self, x: DataTransient) -> DataTransient:
         data, total_bits, is_signed = self._process(x)
         return DataTransient(
@@ -131,11 +142,6 @@ class DataNormalization(PreprocessingModule[DataTransient, DataTransient]):
             raise NotImplementedError(
                 "C generation currently supports only minmax and zscore normalization"
             )
-        if (
-            method == DataNormalizationTargets.Minmax
-            and self._settings.peak_mode != DataNormalizationPeakMode.AbsMax
-        ):
-            raise NotImplementedError("C generation currently supports only peak_mode=AbsMax")
 
         builders = {
             DataNormalizationTargets.Minmax: c_compile.build_normalization_minmax,
@@ -152,9 +158,14 @@ class DataNormalization(PreprocessingModule[DataTransient, DataTransient]):
     def _create_design_fpga(self, id: str, bitwidth: int, signed: bool, path2save: Path) -> None:
         raise NotImplementedError
 
-    def _get_data_peak_value(self, raw_dataset: Any) -> Any:
+    def _get_data_peak_value(self, raw_dataset: Any, peak_mode: int | None = None) -> Any:
+        """Peak value along the last axis
+        :param raw_dataset: Input data
+        :param peak_mode:   Mode for the peak value, None: the one of the settings
+        :return:            Peak value with the last axis kept
+        """
         ops = self._ops
-        match self._settings.peak_mode:
+        match self._settings.peak_mode if peak_mode is None else peak_mode:
             case 0:
                 return ops.max(raw_dataset)
             case 1:
@@ -164,25 +175,23 @@ class DataNormalization(PreprocessingModule[DataTransient, DataTransient]):
 
     ################################ IMPLEMENTED METHODS ################################
     def _normalize_zeroone(self, dataset: Any) -> Any:
-        self._settings.peak_mode = DataNormalizationPeakMode.AbsMax
-        scale = self._get_data_peak_value(dataset)
+        scale = self._ops.nonzero(self._get_data_peak_value(dataset, DataNormalizationPeakMode.AbsMax))
         self.__params = {"scale_used": scale}
         return 0.5 + dataset / (2 * scale)
 
     def _normalize_minmax(self, dataset: Any) -> Any:
-        self._settings.peak_mode = DataNormalizationPeakMode.AbsMax
-        scale = self._get_data_peak_value(dataset)
+        scale = self._ops.nonzero(self._get_data_peak_value(dataset, DataNormalizationPeakMode.AbsMax))
         self.__params = {"scale_used": scale}
         return dataset / scale
 
     def _normalize_norm(self, dataset: Any) -> Any:
-        scale = self._ops.norm(dataset)
+        scale = self._ops.nonzero(self._ops.norm(dataset))
         self.__params = {"scale_used": scale}
         return dataset / scale
 
     def _normalize_zscore(self, dataset: Any) -> Any:
         scale_mean = self._ops.mean(dataset)
-        scale_std = self._ops.std(dataset)
+        scale_std = self._ops.nonzero(self._ops.std(dataset))
         self.__params = {
             "scale_std": scale_std,
             "scale_mean": scale_mean,
@@ -192,7 +201,7 @@ class DataNormalization(PreprocessingModule[DataTransient, DataTransient]):
 
     def _normalize_medianmad(self, dataset: Any) -> Any:
         scale_median = self._ops.median(dataset)
-        scale_mad = self._ops.median(self._ops.abs(dataset - scale_median))
+        scale_mad = self._ops.nonzero(self._ops.median(self._ops.abs(dataset - scale_median)))
         self.__params = {
             "scale_mad": scale_mad,
             "scale_median": scale_median,
@@ -202,7 +211,7 @@ class DataNormalization(PreprocessingModule[DataTransient, DataTransient]):
 
     def _normalize_meanmad(self, dataset: Any) -> Any:
         scale_mean = self._ops.mean(dataset)
-        scale_mad = self._ops.mean(self._ops.abs(dataset - scale_mean))
+        scale_mad = self._ops.nonzero(self._ops.mean(self._ops.abs(dataset - scale_mean)))
         self.__params = {
             "scale_mad": scale_mad,
             "scale_mean": scale_mean,

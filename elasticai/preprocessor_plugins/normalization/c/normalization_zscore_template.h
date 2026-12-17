@@ -25,7 +25,7 @@ void normalize_zscore_ ## id( \
     } \
     const float std = sqrtf(variance / (float)length); \
     for (uint32_t index = 0; index < length; ++index) { \
-        output[index] = std == 0.0f ? NAN : ((float)input[index] - mean) / std; \
+        output[index] = std == 0.0f ? 0.0f : ((float)input[index] - mean) / std; \
     } \
 }
 #endif
