@@ -68,9 +68,7 @@ class TestDigitalFilters(TestCase):
         signal = np.sum([np.sin(2 * np.pi * f0 * self.time) for f0 in self.freq], axis=0)
         f0, y0, _ = extract_peaks(signal, test_settings.sampling_rate)
         assert self.freq == f0.tolist()
-        np.testing.assert_almost_equal(
-            y0, [1.07953976, 1.07954007, 1.07954007, 1.07954005, 1.07954001], decimal=3
-        )
+        np.testing.assert_almost_equal(y0, [1.0, 1.0, 1.0, 1.0, 1.0], decimal=3)
 
     def test_lowpass_iir_first_order(self):
         signal = np.sum([np.sin(2 * np.pi * f0 * self.time) for f0 in self.freq], axis=0)

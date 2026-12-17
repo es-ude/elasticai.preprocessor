@@ -52,8 +52,8 @@ class Transformation(PreprocessingModule[DataTransient, DataSpectral]):
         window = transformation_window_method(window_size=x.size, method=self._settings.method_window)
         fft_in = window * x
 
-        N = x.size // 2
-        fft_out = 2 / N * np.abs(np.fft.fft(fft_in))
+        # amplitude spectrum: normalised by the sum of the window (coherent gain), DC is not doubled
+        fft_out = 2 / np.sum(window) * np.abs(np.fft.fft(fft_in))
         fft_out[0] = fft_out[0] / 2
         freq = self._settings.sampling_rate * np.fft.fftfreq(fft_out.size)
 

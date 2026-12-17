@@ -208,7 +208,14 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
             },
         }
         match self._settings.method:
-            case ThresholdTargets.Constant:
+            case (
+                ThresholdTargets.Constant
+                | ThresholdTargets.AbsoluteMean
+                | ThresholdTargets.MedianAbsoluteDeviation
+                | ThresholdTargets.RmsNorm
+                | ThresholdTargets.RmsBlackrock
+            ):
+                # these methods become the constant of the last quantized run
                 params["params"].update({"CONST_THR": self._design_threshold()})
             case ThresholdTargets.MovingAverage:
                 if self._is_power_of_two(self._settings.window_length):
@@ -341,16 +348,18 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
         return np.zeros_like(xin) + self._settings.thr_val
 
     def _thr_median_abs(self, xin: np.ndarray) -> np.ndarray:
-        return np.zeros_like(xin) + np.median(np.abs(xin), axis=0)
+        return np.zeros_like(xin) + np.median(np.abs(xin), axis=-1, keepdims=True)
 
     def _thr_mad(self, xin: np.ndarray) -> np.ndarray:
-        median = np.median(xin, axis=0, keepdims=True)
-        mad = np.median(np.abs(xin - median), axis=0, keepdims=True)
+        median = np.median(xin, axis=-1, keepdims=True)
+        mad = np.median(np.abs(xin - median), axis=-1, keepdims=True)
         std_estimate = mad / 0.6745
         threshold = std_estimate
         return np.zeros_like(xin) + threshold
 
     def _thr_mavg(self, xin: np.ndarray) -> np.ndarray:
+        if xin.ndim > 1:
+            return np.stack([self._thr_mavg(row) for row in xin])
         M = self._settings.window_length
         xin_padded = np.pad(xin, (M - 1, 0), mode="constant")
         if np.issubdtype(xin.dtype, np.integer):
@@ -365,12 +374,14 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
         return self._thr_mavg(np.abs(xin))
 
     def _thr_rms_norm(self, xin: np.ndarray) -> np.ndarray:
-        return np.zeros_like(xin) + np.sqrt(np.sum(xin**2) / xin.size)
+        return np.zeros_like(xin) + np.sqrt(np.mean(np.square(xin), axis=-1, keepdims=True))
 
     def _thr_rms_black(self, xin: np.ndarray) -> np.ndarray:
         return 4.5 * self._thr_rms_norm(xin)
 
     def _thr_welford(self, xin: np.ndarray) -> np.ndarray:
+        if xin.ndim > 1:
+            return np.stack([self._thr_welford(row) for row in xin])
         n = 0
         mean = 0.0
         sigma = 0.0
@@ -383,5 +394,6 @@ class Thresholding(PreprocessingModule[DataTransient, DataTransient]):
             sigma += ((x - mean) * (x - mean_old) - sigma) / n
             std_out[idx] = sigma
 
-        std_out[0:1] = std_out[2]
+        if std_out.size > 2:
+            std_out[0:1] = std_out[2]
         return np.sqrt(std_out)

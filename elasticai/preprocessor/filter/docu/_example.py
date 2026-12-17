@@ -12,7 +12,7 @@ def process_data(data: Data) -> Data:
     sets = FilterSettings(
         method=FilterTargets.IIR,
         sampling_rate=data.sampling_rate,
-        n_order=2,
+        n_order=1,  # scipy doubles the order of band filters: a biquad
         f_filt=[20.0, 400.0],
         f_type="butter",
         b_type="bandpass",

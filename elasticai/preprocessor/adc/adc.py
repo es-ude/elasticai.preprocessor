@@ -1,4 +1,4 @@
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from enum import Enum
 from fractions import Fraction
 from logging import Logger, getLogger
@@ -73,7 +73,7 @@ class ConversionResampler(PreprocessingModule[DataTransient, DataTransient]):
     _funcs: CommonDigitalFunctions
     _arith: FxpArithmetic
     _settings: ConversionResamplerSettings
-    _data: np.ndarray
+    _data: np.ndarray | None
     _trgg: list[int]
 
     def __init__(self, settings: ConversionResamplerSettings) -> None:
@@ -96,8 +96,8 @@ class ConversionResampler(PreprocessingModule[DataTransient, DataTransient]):
                 total_bits=settings.total_bits, frac_bits=settings.frac_bits, signed=settings.is_signed
             )
         )
-        self._settings = replace(settings)
         self._trgg = []
+        self._data = None
         self._settings = settings
         if isinstance(settings.method, str):
             self._settings.method = ConversionResamplerTargets(settings.method.lower())
@@ -156,7 +156,7 @@ class ConversionResampler(PreprocessingModule[DataTransient, DataTransient]):
             self._logger.debug("No resampling necessary")
             return data
         else:
-            frac = Fraction(int(self._settings.srate_new) / int(self._settings.srate_orig))
+            frac = Fraction(int(self._settings.srate_new), int(self._settings.srate_orig))
             p_ratio = frac.numerator
             q_ratio = frac.denominator
 
@@ -278,6 +278,18 @@ class ConversionResampler(PreprocessingModule[DataTransient, DataTransient]):
     def _output_format(self, total_bits: int, is_signed: bool) -> tuple[int | None, bool]:
         """The output format is defined by the settings, not by the input"""
         return self._settings.total_bits, self._settings.is_signed
+
+    def forward_quant(self, x: np.ndarray, total_bits: int, is_signed: bool) -> np.ndarray:
+        """Integer codes of the converter in the format of the settings, as they are replayed in hardware
+        :param x:           Numpy array with the input data (integer codes for `FromInteger`)
+        :param total_bits:  Integer with total bitwidth of the input codes (not used, the settings define it)
+        :param is_signed:   Boolean if the input codes are signed (not used)
+        :return:            Numpy array (int64) with the output codes
+        """
+        out = self.forward_float(x)
+        if not self._settings.is_int_output:
+            out = self._quantize_digital(out, is_int_input=False, is_int_output=True)
+        return np.asarray(out, dtype=np.int64)
 
     def add_trigger_list(self, trgg: list) -> None:
         """Add trigger list for the hardware design

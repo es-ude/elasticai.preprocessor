@@ -420,6 +420,8 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
                 raise AttributeError
 
     def __call__(self, x: DataTransient) -> DataTransient:
+        # the output sampling rate follows the data, like in the other modules
+        self._settings.sampling_rate = x.sampling_rate
         data, total_bits, is_signed = self._process(x)
         return DataTransient(
             data=data,

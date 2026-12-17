@@ -72,7 +72,7 @@ An example for applying input data (top) and returning the threshold (bottom), s
 | `target` (case-insensitive) | Status                                                                     |
 | --------------------------- | -------------------------------------------------------------------------- |
 | `"mcu"`, `"pc"` (C code)    | all methods (constant methods as constant, `mavg`, `mavg_abs`, `welford`)  |
-| `"fpga"` (Verilog)          | `Constant`, `MovingAverage`, `MovingAverageAbsolute`                       |
+| `"fpga"` (Verilog)          | all methods except `Welford` (constant methods as constant, `mavg`, `mavg_abs`) |
 
 Requirements and behaviour:
 
@@ -80,4 +80,4 @@ Requirements and behaviour:
 - The moving averages use a shift for a power of two `window_length` (rounded down), otherwise a division (rounded
   towards zero). They compute signed: unsigned codes >= 2^(total_bits-1) are read as negative.
 - `MovingAverageAbsolute` approximates the absolute value of negative samples by the inversion (`~x = -x - 1`).
-- The other methods raise a `NotImplementedError` for the Verilog design. `"asic"` raises a `ValueError`.
+- `Welford` raises a `NotImplementedError` for the Verilog design. `"asic"` raises a `ValueError`.

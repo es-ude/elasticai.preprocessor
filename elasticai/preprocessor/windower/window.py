@@ -133,35 +133,23 @@ class WindowSequencer(PreprocessingModule[DataTransient, DataWaveform]):
         if not xpos_event.tolist():
             return np.zeros((1, 1))
         else:
-            sequence_window = np.zeros((len(xpos_event), self._settings.window_length))
+            length = self._settings.window_length
+            sequence_window = np.zeros((len(xpos_event), length))
             for ite, idx in enumerate(xpos_event):
-                start_xpos = max(0, idx)
-                num_pre_padding = max(0, -idx)
-                stop_xpos = (
-                    start_xpos + self._settings.window_length
-                    if start_xpos + self._settings.window_length < signal.size
-                    else -1
-                )
-                num_post_padding = (
-                    0
-                    if start_xpos + self._settings.window_length < signal.size
-                    else abs(signal.size - start_xpos)
-                )
-
-                cutted_signal = signal[start_xpos + num_pre_padding : stop_xpos]
-                if num_pre_padding:
-                    pre_padding = (
-                        np.zeros((self._settings.window_length - cutted_signal.size,)) + cutted_signal[0]
+                # the window covers [idx, idx + length), parts outside the signal are filled up with the
+                # first / last value of the signal part
+                start_xpos = max(0, int(idx))
+                stop_xpos = min(signal.size, int(idx) + length)
+                cutted_signal = signal[start_xpos:stop_xpos]
+                num_pre_padding = start_xpos - int(idx)
+                num_post_padding = length - num_pre_padding - cutted_signal.size
+                sequence_window[ite, :] = np.concatenate(
+                    (
+                        np.full(num_pre_padding, cutted_signal[0]),
+                        cutted_signal,
+                        np.full(num_post_padding, cutted_signal[-1]),
                     )
-                    cutted_signal = np.concatenate((pre_padding, cutted_signal))
-
-                if num_post_padding:
-                    post_padding = (
-                        np.zeros((self._settings.window_length - cutted_signal.size,)) + cutted_signal[-1]
-                    )
-                    cutted_signal = np.concatenate((cutted_signal, post_padding))
-
-                sequence_window[ite, :] = cutted_signal
+                )
             return sequence_window
 
     def forward_float(self, x: np.ndarray) -> np.ndarray:
@@ -192,6 +180,9 @@ class WindowSequencer(PreprocessingModule[DataTransient, DataWaveform]):
 
     def __call__(self, x: DataTransient) -> DataWaveform:
         self._settings.sampling_rate = x.sampling_rate
+        # the event mode takes the sampling rate of the data too
+        self._settings_thr.sampling_rate = x.sampling_rate
+        self._preprocessor._settings.sampling_rate = x.sampling_rate
         data, total_bits, is_signed = self._process(x)
         return DataWaveform(
             data=data,

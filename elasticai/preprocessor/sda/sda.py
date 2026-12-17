@@ -188,7 +188,7 @@ class SpikeDetection(PreprocessingModule[DataTransient, DataWaveform]):
             aligned_pos = self._aligner.get_aligned_position(frame0)[0]
             x_neg1: int = x_neg0 + aligned_pos
             x_pos1: int = x_neg1 + spike_frame
-            if not _in_bounds(x_pos1, x_pos1, xraw.size):
+            if not _in_bounds(x_neg1, x_pos1, xraw.size):
                 continue
             frame1 = xraw[x_neg1:x_pos1]
 
@@ -210,8 +210,18 @@ class SpikeDetection(PreprocessingModule[DataTransient, DataWaveform]):
     def forward_float(self, x: np.ndarray) -> np.ndarray:
         return self._forward_full(x=x).data
 
+    def train(self, mode: bool = True) -> "SpikeDetection":
+        """Switching the module and its thresholding between calibration (train) and fixed threshold (eval)"""
+        super().train(mode)
+        self._threshold.train(mode)
+        return self
+
     def __call__(self, x: DataTransient) -> DataWaveform:
         self._settings.sampling_rate = x.sampling_rate
+        # the building blocks take the sampling rate of the data too
+        self._threshold._settings.sampling_rate = x.sampling_rate
+        self._event_pre._settings.sampling_rate = x.sampling_rate
+        self._aligner._settings.sampling_rate = x.sampling_rate
         if x.total_bits is None:
             return self._forward_full(x.data)
         codes = check_codes(x.data, x.total_bits, x.is_signed)

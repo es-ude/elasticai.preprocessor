@@ -135,7 +135,7 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
         """
         self.define_limits(
             total_bitwidth=bit_size,
-            frac_bitwidth=bit_size - (1 if self._settings.method == FilterTargets.IIR else 2),
+            frac_bitwidth=bit_size - (1 if self._settings.method == FilterTargets.FIR else 2),
             bit_signed=True,
         )
         arith = FxpArithmetic(
@@ -388,6 +388,15 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
         else:
             return scft.freqs(b=self._coeff_b, a=[1], worN=num_points)
 
+    def _get_digital_response(self, num_points: int) -> tuple[np.ndarray, np.ndarray]:
+        """Frequency response of the digital filter (without 0 Hz for the logarithmic axis)
+        :param num_points:  Number of frequency points
+        :return:            Tuple with frequencies [Hz] and complex response
+        """
+        fs = self._settings.sampling_rate
+        f = np.linspace(fs / 2 / num_points, fs / 2, num_points, endpoint=False)
+        return scft.freqz(self._coeff_b, np.atleast_1d(self._coeff_a), worN=f, fs=fs)
+
     def plot_freq_response(
         self, num_points: int = 1001, show_plot: bool = True, path2save: str = ""
     ) -> None:
@@ -400,8 +409,7 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
 
         from elasticai.preprocessor._plot_helper import get_plot_color, get_textsize_paper, save_figure
 
-        w, h = self._get_frequency_behaviour(num_points=num_points)
-        f = w / (2 * np.pi) if self._settings.f_filt == "fir" else w
+        f, h = self._get_digital_response(num_points)
 
         fig1, ax11 = plt.subplots()
         plt.title("Frequency response")
@@ -434,13 +442,12 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
         """
         import matplotlib.pyplot as plt
 
-        w, h = self._get_frequency_behaviour(num_points=num_points)
-        f = w / (2 * np.pi)
-        phase = np.unwrap(np.angle(h)) / np.pi * 180
-        grp_dly = -np.diff(phase) / np.diff(w)
+        fs = self._settings.sampling_rate
+        f = np.linspace(fs / 2 / num_points, fs / 2, num_points, endpoint=False)
+        _, grp_dly = scft.group_delay((self._coeff_b, np.atleast_1d(self._coeff_a)), w=f, fs=fs)
 
         plt.figure()
-        plt.semilogx(f[2:], grp_dly[1:], "k", linewidth=1)
+        plt.semilogx(f, grp_dly / fs, "k", linewidth=1)
         plt.ylabel(r"Group Delay $\tau_\mathrm{grp}$ (s)")
         plt.xlabel(r"Frequency $f_\mathrm{sig}$ (Hz)")
         plt.grid()
@@ -552,9 +559,11 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
 
     def _create_design_verilog(self, id: str, bitwidth: int, path2save: Path, num_mult: int = 1) -> None:
         if self._settings.method == FilterTargets.IIR:
-            if self._settings.n_order not in [2]:
+            if len(self._coeff_b) != 3 or len(self._coeff_a) != 3:
+                # scipy designs band filters with twice the order: only filters of order 2 are a biquad
                 raise ValueError(
-                    f"IIR filter order {self._settings.n_order} is not supported for biquad filter"
+                    f"IIR filter {self._settings.b_type.value} with n_order={self._settings.n_order} is no biquad "
+                    f"({len(self._coeff_b)} b and {len(self._coeff_a)} a coefficients, the design needs 3 each)"
                 )
             if self._settings.b_type in [FilterBTypes.SimpleLowpass]:
                 raise ValueError(

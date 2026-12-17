@@ -135,7 +135,7 @@ The input format (`total_bitwidth`, `is_signed`) is the one of the last quantize
 
 | Filter                                              | Verilog module | Remark                                       |
 | --------------------------------------------------- | -------------- | -------------------------------------------- |
-| IIR                                                 | `biquad_df1`   | only `n_order = 2`, direct form 1             |
+| IIR                                                 | `biquad_df1`   | only biquads (3 `b` and 3 `a` coefficients), direct form 1 |
 | FIR with `f_filt[0] = sampling_rate / 2`            | `fir_low`      | two-tap average                              |
 | FIR allpass                                         | `fir_delay`    | delay line                                   |
 | FIR, odd number of taps                             | `fir_half`     | exploits the symmetry of the coefficients     |
@@ -143,6 +143,8 @@ The input format (`total_bitwidth`, `is_signed`) is the one of the last quantize
 
 Requirements and behaviour:
 
-- Unsupported targets raise a `ValueError`, for the Verilog design also IIR orders other than 2 and `SimpleLowpass`.
+- Unsupported targets raise a `ValueError`, for the Verilog design also IIR filters which are no biquad and `SimpleLowpass`.
+  `scipy` designs band filters (`Bandpass`, `Bandstop`) with twice the order: they are a biquad with `n_order = 1`,
+  low- and high-pass filters with `n_order = 2`.
 - `is_signed` is only used for the C designs. `frac_bitwidth` is not used.
 - The Verilog designs use one multiplier (`NUM_MULT = 1`), implemented with DSP blocks.
