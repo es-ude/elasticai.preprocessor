@@ -3,7 +3,6 @@ from enum import Enum
 from logging import Logger, getLogger
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 import scipy.signal as scft
 
@@ -15,11 +14,6 @@ from elasticai.preprocessor._basics import (
     wrap_codes,
 )
 from elasticai.preprocessor._common_func import CommonDigitalFunctions
-from elasticai.preprocessor._plot_helper import (
-    get_plot_color,
-    get_textsize_paper,
-    save_figure,
-)
 from elasticai.preprocessor.arithmetic import FxpArithmetic, FxpConverter, FxpParams
 
 
@@ -402,6 +396,10 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
         :param show_plot:   Boolean for showing plot
         :param path2save:   Path to save figure
         """
+        import matplotlib.pyplot as plt
+
+        from elasticai.preprocessor._plot_helper import get_plot_color, get_textsize_paper, save_figure
+
         w, h = self._get_frequency_behaviour(num_points=num_points)
         f = w / (2 * np.pi) if self._settings.f_filt == "fir" else w
 
@@ -434,6 +432,8 @@ class Filtering(CommonDigitalFunctions, PreprocessingModule[DataTransient, DataT
         :param show_plot:   Boolean for showing plot
         :return:            None
         """
+        import matplotlib.pyplot as plt
+
         w, h = self._get_frequency_behaviour(num_points=num_points)
         f = w / (2 * np.pi)
         phase = np.unwrap(np.angle(h)) / np.pi * 180
