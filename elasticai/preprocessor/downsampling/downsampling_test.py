@@ -14,10 +14,7 @@ from .downsampling import (
 )
 
 test_settings = DownSamplingSettings(
-    method=DownSamplingTargets.Simple,
-    sampling_rate=1000.0,
-    num_stages=5,
-    dsr=10,
+    method=DownSamplingTargets.Simple, sampling_rate=1000.0, num_stages=5, dsr=10, poly_order=2
 )
 
 
@@ -251,6 +248,7 @@ class TestDownSampling(TestCase):
     def test_create_polydec_fpga_verilog(self):
         sets: DownSamplingSettings = deepcopy(test_settings)
         sets.method = DownSamplingTargets.Polyphase
+        sets.dsr = 4
         with TemporaryDirectory() as directory:
             path2save = Path(directory)
             path2save.mkdir(parents=True, exist_ok=True)
@@ -270,6 +268,7 @@ class TestDownSampling(TestCase):
     def test_create_polydec_asic_verilog(self):
         sets: DownSamplingSettings = deepcopy(test_settings)
         sets.method = DownSamplingTargets.Polyphase
+        sets.dsr = 4
         with TemporaryDirectory() as directory:
             path2save = Path(directory)
             path2save.mkdir(parents=True, exist_ok=True)
@@ -290,7 +289,7 @@ class TestDownSampling(TestCase):
 def _quantized(
     method: DownSamplingTargets, data: list, dsr: int, is_signed: bool = True
 ) -> DataTransient:
-    sets = DownSamplingSettings(method=method, sampling_rate=1000.0, num_stages=2, dsr=dsr)
+    sets = DownSamplingSettings(method=method, sampling_rate=1000.0, num_stages=2, dsr=dsr, poly_order=2)
     x = DataTransient(np.asarray(data), 1000.0, total_bits=8, is_signed=is_signed)
     return DownSampling(sets)(x)
 
@@ -323,7 +322,7 @@ class TestDownSamplingQuantized(TestCase):
             data = np.random.default_rng(1).integers(low, low + 256, size=60)
             out = _quantized(DownSamplingTargets.CIC, data, 4, is_signed=is_signed)
             sets = DownSamplingSettings(
-                method=DownSamplingTargets.CIC, sampling_rate=1000.0, num_stages=2, dsr=4
+                method=DownSamplingTargets.CIC, sampling_rate=1000.0, num_stages=2, dsr=4, poly_order=2
             )
             np.testing.assert_array_equal(
                 out.data, DownSampling(sets).forward_float(data.astype(float)) * 4**2
@@ -331,7 +330,7 @@ class TestDownSamplingQuantized(TestCase):
 
     def test_cic_signed_mixed_window(self):
         sets = DownSamplingSettings(
-            method=DownSamplingTargets.CIC, sampling_rate=1000.0, num_stages=1, dsr=2
+            method=DownSamplingTargets.CIC, sampling_rate=1000.0, num_stages=1, dsr=2, poly_order=2
         )
         out = DownSampling(sets)(DataTransient(np.array([0, 5, -1, 0, 0]), 1000.0, total_bits=8))
         self.assertEqual(out.data.tolist(), [0, 4, 0])
@@ -350,10 +349,28 @@ class TestDownSamplingQuantized(TestCase):
         # x[2k+1] + 2*x[2k] + x[2k-1]
         self.assertEqual(out.data.tolist(), [1, -252, 6])
 
-    def test_polyphase_without_design_uses_float_model(self):
+    def test_polyphase_cascade_is_bit_exact(self):
         out = _quantized(DownSamplingTargets.Polyphase, [100] * 16, 4)
         self.assertEqual(out.total_bits, 8 + 1 + 2 * 2)
         self.assertEqual(out.data[-1], 100 * 4**2)
+        sets = DownSamplingSettings(
+            method=DownSamplingTargets.Polyphase, sampling_rate=1000.0, num_stages=1, dsr=4, poly_order=1
+        )
+        data = np.array([3, -1, -4, 2, 0, -3, 1, 3])
+        out = DownSampling(sets)(DataTransient(data, 1000.0, total_bits=4))
+        self.assertEqual((out.data.tolist(), out.total_bits), ([0, 1], 4 + 1 + 2))
+
+    def test_polyphase_rejects_wrong_settings(self):
+        for dsr, poly_order in [(3, 2), (1, 2), (4, 3)]:
+            sets = DownSamplingSettings(
+                method=DownSamplingTargets.Polyphase,
+                sampling_rate=1000.0,
+                num_stages=1,
+                dsr=dsr,
+                poly_order=poly_order,
+            )
+            with self.assertRaises(ValueError):
+                DownSampling(sets).forward_float(np.zeros(8))
 
 
 if __name__ == "__main__":

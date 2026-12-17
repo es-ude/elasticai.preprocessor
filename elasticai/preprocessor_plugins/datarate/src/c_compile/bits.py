@@ -7,6 +7,6 @@ def output_bits_cic(bitwidth: int, ratio: int, num_stages: int) -> int:
     return bitwidth + 1 + num_stages * (ratio - 1).bit_length()
 
 
-def output_bits_polyphase(bitwidth: int, ratio: int) -> int:
-    """Second order (gain 4 per decimation stage), the first order has headroom"""
-    return bitwidth + 1 + 2 * (ratio.bit_length() - 1)
+def output_bits_polyphase(bitwidth: int, ratio: int, poly_order: int = 2) -> int:
+    """Gain 2 ** poly_order per decimation-by-2 stage, log2(ratio) stages"""
+    return bitwidth + 1 + poly_order * (ratio.bit_length() - 1)

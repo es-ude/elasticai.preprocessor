@@ -125,6 +125,7 @@ def test_build_equal(
             num_stages=5,
             sampling_rate=1000.0,
             dsr=num_dsr,
+            poly_order=2,
         )
     )
     data_checked = dut.do_subsampling(data=np.asarray(sig_in), take_sample=0).tolist()

@@ -47,7 +47,7 @@ def build_downsampling_polyphase(
         "device_id": module_id.upper(),
         "data_type": get_embedded_datatype(bitwidth, signed),
         "output_type": get_embedded_datatype(
-            output_bits_polyphase(bitwidth, downsampling_ratio), signed=True
+            output_bits_polyphase(bitwidth, downsampling_ratio, 1 if take_first_order else 2), signed=True
         ),
         "downsampling_ratio": str(downsampling_ratio),
     }

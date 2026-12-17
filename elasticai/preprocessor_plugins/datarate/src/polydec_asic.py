@@ -12,6 +12,7 @@ def polydec_asic(impl: Design) -> Iterable[Code]:
         TemplateDirector()
         .parameter("BITWIDTH")
         .parameter("POLY_ORDER")
+        .parameter("NUM_STAGES")
         .add_module_name()
         .set_prototype("\n".join(read_text(package_path, path2file)))
         .build()

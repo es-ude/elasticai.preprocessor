@@ -20,7 +20,11 @@ INTEGER_CONFIGS = [
 def test_create_design_generates_subsampling_c_files(tmp_path: Path, target: str) -> None:
     downsampler = DownSampling(
         DownSamplingSettings(
-            method=DownSamplingTargets.Subsampling, num_stages=5, sampling_rate=1000.0, dsr=3
+            method=DownSamplingTargets.Subsampling,
+            num_stages=5,
+            sampling_rate=1000.0,
+            dsr=3,
+            poly_order=2,
         )
     )
 
@@ -39,7 +43,11 @@ def test_create_design_generates_subsampling_c_files(tmp_path: Path, target: str
 def test_create_design_rejects_invalid_downsampling_ratio(tmp_path: Path) -> None:
     downsampler = DownSampling(
         DownSamplingSettings(
-            method=DownSamplingTargets.Subsampling, num_stages=5, sampling_rate=1000.0, dsr=0
+            method=DownSamplingTargets.Subsampling,
+            num_stages=5,
+            sampling_rate=1000.0,
+            dsr=0,
+            poly_order=2,
         )
     )
 
@@ -63,7 +71,7 @@ def test_generated_subsampling_c_matches_python_frame(
     augment: bool,
 ) -> None:
     settings = DownSamplingSettings(
-        method=DownSamplingTargets.Subsampling, num_stages=5, sampling_rate=1000.0, dsr=3
+        method=DownSamplingTargets.Subsampling, num_stages=5, sampling_rate=1000.0, dsr=3, poly_order=2
     )
     downsampler = DownSampling(settings)
     output_dir = tmp_path / "src"
@@ -114,7 +122,7 @@ def test_generated_subsampling_c_matches_python_sinewave(
     c_type: str,
 ) -> None:
     settings = DownSamplingSettings(
-        method=DownSamplingTargets.Subsampling, num_stages=5, sampling_rate=1000.0, dsr=3
+        method=DownSamplingTargets.Subsampling, num_stages=5, sampling_rate=1000.0, dsr=3, poly_order=2
     )
     downsampler = DownSampling(settings)
     output_dir = tmp_path / "src"

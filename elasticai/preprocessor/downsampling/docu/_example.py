@@ -10,7 +10,11 @@ from elasticai.preprocessor.sequential import CreateSequentialSettings
 
 def process_data(data: Data) -> Data:
     sets = DownSamplingSettings(
-        method=DownSamplingTargets.Polyphase, num_stages=1, sampling_rate=data.sampling_rate, dsr=2
+        method=DownSamplingTargets.Polyphase,
+        num_stages=1,
+        sampling_rate=data.sampling_rate,
+        dsr=2,
+        poly_order=2,
     )
 
     dut = PreprocessingSequential(

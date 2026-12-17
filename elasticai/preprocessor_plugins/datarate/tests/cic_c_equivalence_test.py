@@ -18,7 +18,9 @@ INTEGER_CONFIGS = [
 
 def test_create_design_rejects_invalid_downsampling_ratio(tmp_path: Path) -> None:
     downsampler = DownSampling(
-        DownSamplingSettings(sampling_rate=1000.0, dsr=0, method=DownSamplingTargets.CIC, num_stages=5)
+        DownSamplingSettings(
+            sampling_rate=1000.0, dsr=0, method=DownSamplingTargets.CIC, num_stages=5, poly_order=2
+        )
     )
 
     with pytest.raises(ValueError, match="dsr must be >= 1"):
@@ -41,7 +43,7 @@ def test_generated_cic_c_matches_python_frame(
 ) -> None:
     num_stages = 3
     settings = DownSamplingSettings(
-        sampling_rate=1000.0, dsr=4, method=DownSamplingTargets.CIC, num_stages=num_stages
+        sampling_rate=1000.0, dsr=4, method=DownSamplingTargets.CIC, num_stages=num_stages, poly_order=2
     )
     downsampler = DownSampling(settings)
     output_dir = tmp_path / "src"
@@ -88,7 +90,7 @@ def test_generated_cic_c_matches_python_sinewave(
 ) -> None:
     num_stages = 3
     settings = DownSamplingSettings(
-        sampling_rate=1000.0, dsr=4, method=DownSamplingTargets.CIC, num_stages=num_stages
+        sampling_rate=1000.0, dsr=4, method=DownSamplingTargets.CIC, num_stages=num_stages, poly_order=2
     )
     downsampler = DownSampling(settings)
     output_dir = tmp_path / "src"

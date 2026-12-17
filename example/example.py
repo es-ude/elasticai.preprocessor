@@ -11,8 +11,7 @@ def process_data(data: Data) -> Data:
         method=DownSamplingTargets.Polyphase,
         num_stages=1,
         sampling_rate=data.sampling_rate,
-        dsr=2
-    )
+        dsr=2, poly_order=2)
 
     dut = PreprocessingSequential(
         DownSampling(settings=sets_down),
