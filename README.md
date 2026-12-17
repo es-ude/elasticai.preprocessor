@@ -20,6 +20,12 @@ If you create a new repo and you want to use the functionalities of this Python 
 ```
 uv add "git+https://github.com/es-ude/elasticai.preprocessor.git"
 ```
+`torch` is not installed with the package. If you want to normalize `torch` tensors (`TorchOperations` in the [normalization](elasticai/preprocessor/normalization/README.md)), install it with the extra `torch`:
+```
+uv add "elasticai.preprocessor[torch] @ git+https://github.com/es-ude/elasticai.preprocessor.git"
+```
+If your project already depends on `torch`, the extra is not needed.
+
 Afterwards you can create the virtual environment (venv) and installing all packages using this line.
 ````
 uv sync (--refresh --upgrade)

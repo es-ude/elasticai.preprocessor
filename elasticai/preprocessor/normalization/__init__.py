@@ -1,3 +1,6 @@
+from ._mathops import MathOperations as MathOperations
+from ._mathops import NumpyOperations as NumpyOperations
+from ._mathops import TorchOperations as TorchOperations
 from .normalization import DataNormalization as DataNormalization
 from .normalization import DataNormalizationPeakMode as DataNormalizationPeakMode
 from .normalization import DataNormalizationSettings as DataNormalizationSettings
