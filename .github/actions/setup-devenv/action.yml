@@ -12,8 +12,8 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - uses: cachix/install-nix-action@v26
-    - uses: cachix/cachix-action@v15
+    - uses: cachix/install-nix-action@v31
+    - uses: cachix/cachix-action@v16
       with:
         name: devenv
     - run: nix profile install nixpkgs/nixos-unstable#devenv
@@ -23,7 +23,7 @@ runs:
 
     - name: Set up devenv (if available)
       if: inputs.cachix-name != ''
-      uses: cachix/cachix-action@v14
+      uses: cachix/cachix-action@v16
       with:
         name: ${{ inputs.cachix-name }}
         authToken: ${{ inputs.cachix-token }}
