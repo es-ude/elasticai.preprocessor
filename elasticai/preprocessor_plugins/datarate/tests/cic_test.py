@@ -99,7 +99,11 @@ def test_build(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, dec_rate: 
 def test_build_equal(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, dec_rate: int, n_dec: int):
     dut = DownSampling(
         DownSamplingSettings(
-            sampling_rate=1000.0, dsr=dec_rate, method=DownSamplingTargets.CIC, num_stages=n_dec
+            sampling_rate=1000.0,
+            dsr=dec_rate,
+            method=DownSamplingTargets.CIC,
+            num_stages=n_dec,
+            poly_order=2,
         )
     )
     data_in = build_test_signal(
@@ -136,7 +140,11 @@ def test_build_equal(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, dec_
 def test_build_signed(cocotb_test_fixture: CocotbTestFixture, bitwidth: int, dec_rate: int, n_dec: int):
     dut = DownSampling(
         DownSamplingSettings(
-            sampling_rate=1000.0, dsr=dec_rate, method=DownSamplingTargets.CIC, num_stages=n_dec
+            sampling_rate=1000.0,
+            dsr=dec_rate,
+            method=DownSamplingTargets.CIC,
+            num_stages=n_dec,
+            poly_order=2,
         )
     )
     data_in = [value - 2 ** (bitwidth - 1) for value in build_test_signal(bitwidth, num_samples=30)]

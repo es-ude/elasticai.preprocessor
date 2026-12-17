@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from enum import Enum
-from logging import getLogger
 from pathlib import Path
 
 import numpy as np
@@ -28,21 +27,22 @@ class DownSamplingSettings:
     Attributes:
         method:         Used method for downsampling (TargetsDownSampling)
         sampling_rate:  Floating value with input sampling rate of the transient data stream
-        num_stages:     Number of stages
-        dsr:            Integer with downsampling ratio for reducing the input sampling rate (SR_out = SR_in / OSR)
+        num_stages:     Number of integrator / comb stages, only used by the CIC filter
+        dsr:            Integer with downsampling ratio for reducing the input sampling rate (SR_out = SR_in / dsr),
+                        a power of two (>= 2) for the polyphase filter
+        poly_order:     Order of the filter in each decimation-by-2 stage (1: [1, 1], 2: [1, 2, 1]),
+                        only used by the polyphase filter
     """
 
     method: DownSamplingTargets
     sampling_rate: float
     num_stages: int
     dsr: int
+    poly_order: int
 
 
 DefaultDownSamplingSettings = DownSamplingSettings(
-    method=DownSamplingTargets.Simple,
-    sampling_rate=1000.0,
-    num_stages=5,
-    dsr=10,
+    method=DownSamplingTargets.Simple, sampling_rate=1000.0, num_stages=5, dsr=10, poly_order=2
 )
 
 
@@ -52,6 +52,15 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
         self._settings = settings
         if isinstance(settings.method, str):
             self._settings.method = DownSamplingTargets(settings.method.lower())
+
+    def _polyphase_stages(self) -> int:
+        """Number of decimation-by-2 stages of the polyphase filter, checks dsr and poly_order"""
+        dsr = self._settings.dsr
+        if dsr < 2 or dsr & (dsr - 1):
+            raise ValueError(f"dsr must be 2^n (>= 2) for the polyphase filter, got {dsr}")
+        if self._settings.poly_order not in (1, 2):
+            raise ValueError(f"poly_order must be 1 or 2, got {self._settings.poly_order}")
+        return dsr.bit_length() - 1
 
     @property
     def sampling_rate_out(self) -> float:
@@ -138,9 +147,10 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
                     define_path=".",
                 )
             case DownSamplingTargets.Polyphase:
+                self._polyphase_stages()
                 c_compile.build_downsampling_polyphase(
                     downsampling_ratio=self._settings.dsr,
-                    take_first_order=self._settings.num_stages % 2 == 1,
+                    take_first_order=self._settings.poly_order == 1,
                     bitwidth=bitwidth,
                     signed=signed,
                     path2save=path2save,
@@ -161,18 +171,15 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
             },
         }
 
-    def _create_polydec_fpga_verilog(self, id: str, bitwidth: int, poly_order: int) -> dict:
+    def _create_polydec_verilog(self, id: str, bitwidth: int, type: str) -> dict:
         return {
-            "type": "polydec_fpga",
+            "type": type,
             "id": id,
-            "params": {"BITWIDTH": bitwidth, "POLY_ORDER": poly_order},
-        }
-
-    def _create_polydec_asic_verilog(self, id: str, bitwidth: int, poly_order: int) -> dict:
-        return {
-            "type": "polydec_asic",
-            "id": id,
-            "params": {"BITWIDTH": bitwidth, "POLY_ORDER": poly_order},
+            "params": {
+                "BITWIDTH": bitwidth,
+                "POLY_ORDER": self._settings.poly_order,
+                "NUM_STAGES": self._polyphase_stages(),
+            },
         }
 
     def _create_subsampler_verilog(self, id: str, bitwidth: int, order: int) -> dict:
@@ -207,9 +214,7 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
                     n_dec=self._settings.num_stages,
                 )
             case DownSamplingTargets.Polyphase:
-                params = self._create_polydec_fpga_verilog(
-                    id=id, bitwidth=bitwidth, poly_order=self._settings.dsr
-                )
+                params = self._create_polydec_verilog(id=id, bitwidth=bitwidth, type="polydec_fpga")
             case _:
                 raise ValueError
         datarate_filters.load_and_plugin(packages=["datarate"], path2save=path2save, **params)
@@ -223,9 +228,7 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
             case DownSamplingTargets.CIC:
                 raise NotImplementedError
             case DownSamplingTargets.Polyphase:
-                params = self._create_polydec_asic_verilog(
-                    id=id, bitwidth=bitwidth, poly_order=self._settings.dsr
-                )
+                params = self._create_polydec_verilog(id=id, bitwidth=bitwidth, type="polydec_asic")
             case _:
                 raise ValueError
         datarate_filters.load_and_plugin(packages=["datarate"], path2save=path2save, **params)
@@ -300,7 +303,7 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
 
     @staticmethod
     def _do_decimation_polyphase_order_one(uin: np.ndarray) -> np.ndarray:
-        last_sample_hs = 0.0
+        last_sample_hs = 0
         uout = list()
         for idx, val in enumerate(uin):
             if idx % 2 == 1:
@@ -311,8 +314,8 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
     @staticmethod
     def _do_decimation_polyphase_order_two(uin: np.ndarray) -> np.ndarray:
         """Kernel [1, 2, 1]: y[k] = x[2k+1] + 2*x[2k] + x[2k-1]"""
-        last_odd = 0.0
-        last_even = 0.0
+        last_odd = 0
+        last_even = 0
         uout = list()
         for idx, val in enumerate(uin):
             if idx % 2 == 0:
@@ -322,17 +325,16 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
                 last_odd = val
         return np.array(uout)
 
-    def _do_decimation_polyphase(self, uin: np.ndarray, take_first_order: bool) -> np.ndarray:
-        val = np.log2(self._settings.dsr)
-        if not val.is_integer():
-            raise ValueError("self._settings.dsr should be 2^x")
-
+    def _do_decimation_polyphase(self, uin: np.ndarray) -> np.ndarray:
+        """Cascade of log2(dsr) decimation-by-2 stages with the filter of order poly_order"""
+        stage = (
+            self._do_decimation_polyphase_order_one
+            if self._settings.poly_order == 1
+            else self._do_decimation_polyphase_order_two
+        )
         x = uin
-        for _ in range(int(val)):
-            if take_first_order:
-                x = self._do_decimation_polyphase_order_one(x)
-            else:
-                x = self._do_decimation_polyphase_order_two(x)
+        for _ in range(self._polyphase_stages()):
+            x = stage(x)
         return x
 
     def forward_float(self, x: np.ndarray) -> np.ndarray:
@@ -344,7 +346,7 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
             case DownSamplingTargets.CIC:
                 return self._do_cic(x)
             case DownSamplingTargets.Polyphase:
-                return self._do_decimation_polyphase(x, take_first_order=False)
+                return self._do_decimation_polyphase(x)
             case _:
                 raise AttributeError
 
@@ -356,7 +358,10 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
             case DownSamplingTargets.CIC:
                 return self._bits_cic(total_bits), True
             case DownSamplingTargets.Polyphase:
-                return c_compile.output_bits_polyphase(total_bits, self._settings.dsr), True
+                bits = c_compile.output_bits_polyphase(
+                    total_bits, self._settings.dsr, self._settings.poly_order
+                )
+                return bits, True
             case _:
                 return total_bits, is_signed
 
@@ -390,8 +395,8 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
         """Forward function for integer codes, behaves like the Verilog designs:
         - mean: signed arithmetic (unsigned codes >= 2^(total_bits-1) are read as negative)
         - CIC: keeps the gain, signed output with 1 + N_DEC * clog2(DEC_RATE) additional bits
-        - polyphase: kernel [1, 2, 1], signed output with 3 additional bits, only dsr=2 has a design.
-          Other ratios compute in float.
+        - polyphase: log2(dsr) stages with the kernel [1, 1] or [1, 2, 1] (poly_order), signed output with
+          1 + poly_order * log2(dsr) additional bits
         :param x:           Numpy array with integer codes (one channel)
         :param total_bits:  Integer with total bitwidth of the input codes
         :param is_signed:   Boolean if the input codes are signed
@@ -406,14 +411,11 @@ class DownSampling(PreprocessingModule[DataTransient, DataTransient]):
             case DownSamplingTargets.CIC:
                 return self._do_cic_hw(x, total_bits)
             case DownSamplingTargets.Polyphase:
-                if self._settings.dsr != 2:
-                    getLogger(__name__).warning(
-                        "No working Verilog design for polyphase with dsr=%d, computing in float",
-                        self._settings.dsr,
-                    )
-                    return super().forward_quant(x, total_bits, is_signed)
-                out = self._do_decimation_polyphase_order_two(x)
-                return wrap_codes(out, total_bits + 3, is_signed=True)
+                out = self._do_decimation_polyphase(x.astype(np.int64))
+                bits = c_compile.output_bits_polyphase(
+                    total_bits, self._settings.dsr, self._settings.poly_order
+                )
+                return wrap_codes(out, bits, is_signed=True)
             case _:
                 raise AttributeError
 

@@ -33,7 +33,8 @@ def test_create_design_generates_poly_c_files(
             sampling_rate=1000.0,
             dsr=4,
             method=DownSamplingTargets.Polyphase,
-            num_stages=1 if take_first_order else 2,
+            num_stages=1,
+            poly_order=1 if take_first_order else 2,
         )
     )
     downsampler.set_input_format(8, True)
@@ -55,7 +56,8 @@ def test_create_design_rejects_invalid_downsampling_ratio(tmp_path: Path, take_f
             sampling_rate=1000.0,
             dsr=0,
             method=DownSamplingTargets.Polyphase,
-            num_stages=1 if take_first_order else 2,
+            num_stages=1,
+            poly_order=1 if take_first_order else 2,
         )
     )
     with pytest.raises(ValueError, match="dsr must be >= 1"):
@@ -74,7 +76,8 @@ def test_create_design_rejects_downsampling_ratio_not_bin(tmp_path: Path, take_f
             sampling_rate=1000.0,
             dsr=3,
             method=DownSamplingTargets.Polyphase,
-            num_stages=1 if take_first_order else 2,
+            num_stages=1,
+            poly_order=1 if take_first_order else 2,
         )
     )
     with pytest.raises(ValueError, match=r"dsr must be 2\^n"):
@@ -101,7 +104,8 @@ def test_generated_poly_c_matches_python_frame(
         sampling_rate=1000.0,
         dsr=4,
         method=DownSamplingTargets.Polyphase,
-        num_stages=1 if take_first_order else 2,
+        num_stages=1,
+        poly_order=1 if take_first_order else 2,
     )
     downsampler = DownSampling(settings)
     output_dir = tmp_path / "src"
@@ -124,9 +128,7 @@ def test_generated_poly_c_matches_python_frame(
     loader.load()
 
     input_frame = np.arange(8, dtype=numpy_dtype)
-    expected_float = downsampler._do_decimation_polyphase(
-        input_frame.astype(float), take_first_order=take_first_order
-    )
+    expected_float = downsampler._do_decimation_polyphase(input_frame.astype(float))
     expected = np.array([int(v) for v in expected_float], dtype=np.int64)
 
     out = loader.ffi().new(f"{c_type_out} *")
@@ -155,7 +157,8 @@ def test_generated_poly_c_matches_python_sinewave(
         sampling_rate=1000.0,
         dsr=4,
         method=DownSamplingTargets.Polyphase,
-        num_stages=1 if take_first_order else 2,
+        num_stages=1,
+        poly_order=1 if take_first_order else 2,
     )
     downsampler = DownSampling(settings)
     output_dir = tmp_path / "src"
@@ -181,9 +184,7 @@ def test_generated_poly_c_matches_python_sinewave(
     t = np.arange(64) / settings.sampling_rate
     input_frame = (np.sin(2 * np.pi * 10 * t) * amplitude).astype(numpy_dtype)
 
-    expected_float = downsampler._do_decimation_polyphase(
-        input_frame.astype(float), take_first_order=take_first_order
-    )
+    expected_float = downsampler._do_decimation_polyphase(input_frame.astype(float))
     expected = np.array([int(v) for v in expected_float], dtype=np.int64)
 
     out = loader.ffi().new(f"{c_type_out} *")

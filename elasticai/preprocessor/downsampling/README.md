@@ -27,7 +27,7 @@ Details:
   - The output of `forward_float()` is normalized by the filter gain `dsr ** num_stages`. The quantized path and the
     C and Verilog designs keep the gain.
 - **Polyphase**
-  - Each stage halves the sampling rate. The stage kernel is `[1, 2, 1]` (second order, used by `forward_float()`) or `[1, 1]` (first order).
+  - `log2(dsr)` stages, each stage halves the sampling rate. The stage kernel is `[1, 2, 1]` (`poly_order=2`) or `[1, 1]` (`poly_order=1`).
   - The output is **not normalized**. The amplitude is scaled by the DC gain of the filter (4 per stage for second order, 2 per stage for first order).
 
 ### Subsampling with augmentation
@@ -52,10 +52,11 @@ Configuration is done with `DownSamplingSettings`:
 | --------------- | -------------------- | ------------------------------------------------------------------------------------ |
 | `method`        | `DownSamplingTargets`| Downsampling method (`Subsampling`, `Simple`, `CIC`, `Polyphase`)                    |
 | `sampling_rate` | `float`              | Sampling rate of the input data stream [Hz]                                          |
-| `num_stages`    | `int`                | Number of CIC stages (also see note on the polyphase hardware design)                |
-| `dsr`           | `int`                | Downsampling ratio (`SR_out = SR_in / dsr`)                                          |
+| `num_stages`    | `int`                | Number of integrator / comb stages, **only for `CIC`**                               |
+| `dsr`           | `int`                | Downsampling ratio (`SR_out = SR_in / dsr`), for `Polyphase` a power of two (>= 2)   |
+| `poly_order`    | `int`                | Filter order of each stage (1: `[1, 1]`, 2: `[1, 2, 1]`), **only for `Polyphase`** |
 
-A default configuration (`Simple`, 1000 Hz, 5 stages, `dsr=10`) is available as `DefaultDownSamplingSettings`.
+A default configuration (`Simple`, 1000 Hz, 5 stages, `dsr=10`, `poly_order=2`) is available as `DefaultDownSamplingSettings`.
 
 ## Usage
 
@@ -73,6 +74,7 @@ settings = DownSamplingSettings(
     sampling_rate=1000.0,
     num_stages=1,
     dsr=10,
+    poly_order=2,
 )
 
 dut = DownSampling(settings=settings)
@@ -115,4 +117,6 @@ Requirements and behaviour:
   signals are filled with 0 by Verilog, signed data needs the copied sign bit (or a `signed` signal). The signed
   output is one bit wider too.
 - `CIC`: `dsr` and `num_stages` are passed as `DEC_RATE` and `N_DEC`.
-- `Polyphase`: for the C design the first-order variant is used if `num_stages` is odd, otherwise the second-order variant. In the Verilog designs `dsr` is passed as `POLY_ORDER`.
+- `Polyphase`: `poly_order` selects the first- or second-order variant of the C design and is passed as `POLY_ORDER` to the
+  Verilog designs, `log2(dsr)` as `NUM_STAGES` (cascade of decimation-by-2 stages, latency `NUM_STAGES` clock cycles).
+  The output has `1 + poly_order * log2(dsr)` additional bits, the quantized path is bit-exact for every `dsr`.

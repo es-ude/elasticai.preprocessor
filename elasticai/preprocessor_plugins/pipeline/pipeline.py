@@ -194,8 +194,10 @@ def _decimation_output_type(settings: SettingsPipeline, input_type: str) -> str:
     match d.method:
         case TargetsDownsamplingC.CIC:
             bits = output_bits_cic(settings.bitwidth, d.ratio, d.cic_stages)
-        case TargetsDownsamplingC.PolyOne | TargetsDownsamplingC.PolyTwo:
-            bits = output_bits_polyphase(settings.bitwidth, d.ratio)
+        case TargetsDownsamplingC.PolyOne:
+            bits = output_bits_polyphase(settings.bitwidth, d.ratio, poly_order=1)
+        case TargetsDownsamplingC.PolyTwo:
+            bits = output_bits_polyphase(settings.bitwidth, d.ratio, poly_order=2)
         case _:
             return input_type
     return get_embedded_datatype(bits, signed=True)

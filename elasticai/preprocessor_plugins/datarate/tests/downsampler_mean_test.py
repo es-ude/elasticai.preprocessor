@@ -144,7 +144,11 @@ def test_build_equal(
 ):
     dut = DownSampling(
         DownSamplingSettings(
-            sampling_rate=1000.0, dsr=num_dsr, method=DownSamplingTargets.Simple, num_stages=1
+            sampling_rate=1000.0,
+            dsr=num_dsr,
+            method=DownSamplingTargets.Simple,
+            num_stages=1,
+            poly_order=2,
         )
     )
 
@@ -180,7 +184,11 @@ def test_quant_equal(
 ):
     dut = DownSampling(
         DownSamplingSettings(
-            sampling_rate=1000.0, dsr=num_dsr, method=DownSamplingTargets.Simple, num_stages=1
+            sampling_rate=1000.0,
+            dsr=num_dsr,
+            method=DownSamplingTargets.Simple,
+            num_stages=1,
+            poly_order=2,
         )
     )
     arith = FxpArithmetic(FxpParams(total_bits=bitwidth, frac_bits=0, signed=is_signed))

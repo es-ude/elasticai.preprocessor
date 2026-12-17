@@ -20,10 +20,7 @@ INTEGER_CONFIGS = [
 def test_create_design_generates_simple_c_files(tmp_path: Path, target: str) -> None:
     downsampler = DownSampling(
         DownSamplingSettings(
-            sampling_rate=1000.0,
-            dsr=3,
-            num_stages=1,
-            method=DownSamplingTargets.Simple,
+            sampling_rate=1000.0, dsr=3, num_stages=1, method=DownSamplingTargets.Simple, poly_order=2
         )
     )
 
@@ -46,7 +43,7 @@ def test_generated_simple_c_matches_python_frame(
     c_type: str,
 ) -> None:
     settings = DownSamplingSettings(
-        sampling_rate=1000.0, dsr=3, method=DownSamplingTargets.Simple, num_stages=1
+        sampling_rate=1000.0, dsr=3, method=DownSamplingTargets.Simple, num_stages=1, poly_order=2
     )
     downsampler = DownSampling(settings)
     output_dir = tmp_path / "src"
@@ -90,7 +87,7 @@ def test_generated_simple_c_matches_python_sinewave(
     c_type: str,
 ) -> None:
     settings = DownSamplingSettings(
-        sampling_rate=1000.0, dsr=3, method=DownSamplingTargets.Simple, num_stages=1
+        sampling_rate=1000.0, dsr=3, method=DownSamplingTargets.Simple, num_stages=1, poly_order=2
     )
     downsampler = DownSampling(settings)
     output_dir = tmp_path / "src"

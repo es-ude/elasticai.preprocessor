@@ -283,7 +283,7 @@ def test_sequential_call_with_total_bits() -> None:
     pipeline = PreprocessingSequential(
         DownSampling(
             DownSamplingSettings(
-                method=DownSamplingTargets.Simple, sampling_rate=1e3, num_stages=1, dsr=2
+                method=DownSamplingTargets.Simple, sampling_rate=1e3, num_stages=1, dsr=2, poly_order=2
             )
         )
     )
@@ -335,7 +335,9 @@ def test_sequential_create_design_uses_format_of_last_run(
     tmp_path: Path, target: BuildPlatformTargets
 ) -> None:
     cic = DownSampling(
-        DownSamplingSettings(method=DownSamplingTargets.CIC, sampling_rate=1e3, num_stages=2, dsr=4)
+        DownSamplingSettings(
+            method=DownSamplingTargets.CIC, sampling_rate=1e3, num_stages=2, dsr=4, poly_order=2
+        )
     )
     recorder = Recorder()
     pipeline = PreprocessingSequential(cic, recorder)
