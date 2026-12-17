@@ -1,6 +1,6 @@
 # DataNormalization
 
-Preprocessing module that **normalizes the amplitude of the input data** to improve the performance of the following classification or processing stages. Six normalization methods are available. They work on `numpy` arrays and `torch` tensors. For MCU/PC, a hardware design (C code) can be generated for the methods `minmax` and `zscore`.
+Preprocessing module that **normalizes the amplitude of the input data** to improve the performance of the following classification or processing stages. Six normalization methods are available. They work on `numpy` arrays and, with `TorchOperations`, on `torch` tensors. For MCU/PC, a hardware design (C code) can be generated for the methods `minmax` and `zscore`.
 
 ## How it works
 
@@ -82,13 +82,20 @@ An example for applying input data (top) and returning the filtered data (bottom
 <p>
 <img src="docu/example.svg" width="600">
 </p>
-With `torch` tensors:
+The array operations are given with `ops`: `NumpyOperations` (default) or `TorchOperations` for `torch` tensors.
+torch is not a dependency of the preprocessor, install it separately (`pip install elasticai.preprocessor[torch]`);
+`TorchOperations()` raises an `ImportError` without it and `TorchOperations.is_available()` checks for it.
 
 ```python
 import torch
 
+from elasticai.preprocessor.normalization import TorchOperations
+
+dut = DataNormalization(settings=settings, ops=TorchOperations())
 y = dut.forward_float(torch.randn(10, 500))
 ```
+
+An input which does not fit the selected operations raises a `TypeError`.
 
 Notes:
 

@@ -10,6 +10,8 @@ keywords = ["embedded hardware", "hardware-software co-design", "quantization", 
 dependencies = [
   "numpy>=2.4.6",
   "scipy>=1.17.1",
+]
+optional-dependencies.torch = [
   "torch>=2.0",
 ]
 dynamic = ["version"]
@@ -53,6 +55,7 @@ test = [
   "pytest-rerunfailures>=16.3",
   "pytest-testmon>=2.2.0",
   "pytest-xdist>=3.8.0",
+  "torch>=2.0",
 ]
 
 [build-system]

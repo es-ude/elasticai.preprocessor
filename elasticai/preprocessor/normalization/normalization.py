@@ -3,10 +3,9 @@ from enum import Enum, IntEnum
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-import torch
-
 from elasticai.preprocessor._basics import DataTransient, PreprocessingModule
+
+from ._mathops import MathOperations, NumpyOperations
 
 
 class DataNormalizationTargets(Enum):
@@ -51,12 +50,16 @@ class DataNormalization(PreprocessingModule[DataTransient, DataTransient]):
     _settings: DataNormalizationSettings
     __params: dict = {}
 
-    def __init__(self, settings: DataNormalizationSettings) -> None:
+    def __init__(
+        self, settings: DataNormalizationSettings, ops: MathOperations = NumpyOperations()
+    ) -> None:
         """Normalizing the input data to enhance classification performance.
-        :param settings:   Settings for performing normalization on input data
+        :param settings:    Settings for performing normalization on input data
+        :param ops:         Array operations for the input data: NumpyOperations (default) or TorchOperations
         """
         super().__init__()
         self._settings = settings
+        self._ops = ops
         if isinstance(settings.method, str):
             self._settings.method = DataNormalizationTargets(settings.method.lower())
         self.__list_norm_methods = {
@@ -72,6 +75,10 @@ class DataNormalization(PreprocessingModule[DataTransient, DataTransient]):
         return [key for key in self.__list_norm_methods.keys()]
 
     def forward_float(self, x: Any) -> Any:
+        if not self._ops.is_array(x):
+            raise TypeError(
+                f"{type(self._ops).__name__} can not process {type(x).__name__}: choose the matching ops"
+            )
         if self._settings.method in self.__list_norm_methods.keys():
             return self.__list_norm_methods[self._settings.method](x)
         else:
@@ -145,164 +152,60 @@ class DataNormalization(PreprocessingModule[DataTransient, DataTransient]):
     def _create_design_fpga(self, id: str, bitwidth: int, signed: bool, path2save: Path) -> None:
         raise NotImplementedError
 
-    @staticmethod
-    def _generate_tensor_full(data: torch.Tensor, num_repeats: int) -> torch.Tensor:
-        test = torch.repeat_interleave(torch.unsqueeze(data, dim=-1), num_repeats, dim=-1)
-        return test
-
-    @staticmethod
-    def _generate_numpy_full(data: np.ndarray, num_repeats: int) -> np.ndarray:
-        return np.repeat(np.expand_dims(data, axis=-1), num_repeats, axis=-1)
-
-    def _get_data_peak_value_numpy(self, raw_dataset: np.ndarray) -> np.ndarray:
+    def _get_data_peak_value(self, raw_dataset: Any) -> Any:
+        ops = self._ops
         match self._settings.peak_mode:
             case 0:
-                amp_array = np.max(raw_dataset, axis=-1)
+                return ops.max(raw_dataset)
             case 1:
-                amp_array = np.abs(np.min(raw_dataset, axis=-1))
+                return ops.abs(ops.min(raw_dataset))
             case _:
-                amp_array = np.max(np.abs(raw_dataset), axis=-1)
-        return amp_array
-
-    def _get_data_peak_value_tensor(self, raw_dataset: torch.Tensor) -> torch.Tensor:
-        match self._settings.peak_mode:
-            case 0:
-                amp_array = torch.max(raw_dataset, dim=-1).values
-            case 1:
-                amp_array = torch.abs(torch.min(raw_dataset, dim=-1).values)
-            case _:
-                amp_array = torch.max(torch.abs(raw_dataset), dim=-1).values
-        return amp_array
-
-    def _get_scaling_value_minmax(self, raw_dataset: np.ndarray | torch.Tensor) -> None:
-        if isinstance(raw_dataset, torch.Tensor):
-            scale = self._get_data_peak_value_tensor(raw_dataset)
-        else:
-            scale = self._get_data_peak_value_numpy(raw_dataset)
-        self.__params = {"scale_used": scale}
+                return ops.max(ops.abs(raw_dataset))
 
     ################################ IMPLEMENTED METHODS ################################
-    def _normalize_zeroone(self, dataset: np.ndarray | torch.Tensor) -> np.ndarray | torch.Tensor:
+    def _normalize_zeroone(self, dataset: Any) -> Any:
         self._settings.peak_mode = DataNormalizationPeakMode.AbsMax
-        self._get_scaling_value_minmax(dataset)
-        if isinstance(dataset, np.ndarray):
-            scale_norm = self._generate_numpy_full(2 * self.__params["scale_used"], dataset.shape[-1])
-            dataset_norm = 0.5 + dataset / scale_norm
-        else:
-            scale_norm = self._generate_tensor_full(2 * self.__params["scale_used"], dataset.shape[-1])
-            dataset_norm = torch.add(0.5, torch.divide(dataset, scale_norm))
-        return dataset_norm
-
-    def _normalize_minmax(self, dataset: np.ndarray | torch.Tensor) -> np.ndarray | torch.Tensor:
-        self._settings.peak_mode = DataNormalizationPeakMode.AbsMax
-        self._get_scaling_value_minmax(dataset)
-        if isinstance(dataset, np.ndarray):
-            scale_norm = self._generate_numpy_full(self.__params["scale_used"], dataset.shape[-1])
-            dataset_norm = dataset / scale_norm
-        else:
-            scale_norm = self._generate_tensor_full(self.__params["scale_used"], dataset.shape[-1])
-            dataset_norm = torch.divide(dataset, scale_norm)
-        return dataset_norm
-
-    def _get_scaling_value_norm(self, raw_dataset: np.ndarray | torch.Tensor) -> None:
-        if isinstance(raw_dataset, np.ndarray):
-            scale = np.linalg.norm(raw_dataset, axis=-1)
-        else:
-            scale = torch.norm(raw_dataset, dim=-1)
+        scale = self._get_data_peak_value(dataset)
         self.__params = {"scale_used": scale}
+        return 0.5 + dataset / (2 * scale)
 
-    def _normalize_norm(self, dataset: np.ndarray | torch.Tensor) -> np.ndarray | torch.Tensor:
-        self._get_scaling_value_norm(dataset)
-        if isinstance(dataset, np.ndarray):
-            scale_norm = self._generate_numpy_full(self.__params["scale_used"], dataset.shape[-1])
-            dataset_norm = dataset / scale_norm
-        else:
-            scale_norm = self._generate_tensor_full(self.__params["scale_used"], dataset.shape[-1])
-            dataset_norm = torch.divide(dataset, scale_norm)
-        return dataset_norm
+    def _normalize_minmax(self, dataset: Any) -> Any:
+        self._settings.peak_mode = DataNormalizationPeakMode.AbsMax
+        scale = self._get_data_peak_value(dataset)
+        self.__params = {"scale_used": scale}
+        return dataset / scale
 
-    def _get_scaling_value_zscore(self, raw_dataset: np.ndarray | torch.Tensor) -> None:
-        scale_std = (
-            np.std(raw_dataset, axis=-1)
-            if isinstance(raw_dataset, np.ndarray)
-            else torch.std(raw_dataset, dim=-1, unbiased=False)
-        )
-        scale_mean = (
-            np.mean(raw_dataset, axis=-1)
-            if isinstance(raw_dataset, np.ndarray)
-            else torch.mean(raw_dataset, dim=-1)
-        )
-        self.__params = {"scale_std": scale_std, "scale_mean": scale_mean}
+    def _normalize_norm(self, dataset: Any) -> Any:
+        scale = self._ops.norm(dataset)
+        self.__params = {"scale_used": scale}
+        return dataset / scale
 
-    def _normalize_zscore(self, dataset: np.ndarray | torch.Tensor) -> np.ndarray | torch.Tensor:
-        self._get_scaling_value_zscore(dataset)
-        if isinstance(dataset, np.ndarray):
-            scale_mean = self._generate_numpy_full(self.__params["scale_mean"], dataset.shape[-1])
-            scale_std = self._generate_numpy_full(self.__params["scale_std"], dataset.shape[-1])
-            dataset_norm = (dataset - scale_mean) / scale_std
-        else:
-            scale_mean = self._generate_tensor_full(self.__params["scale_mean"], dataset.shape[-1])
-            scale_std = self._generate_tensor_full(self.__params["scale_std"], dataset.shape[-1])
-            dataset_norm = torch.divide(torch.sub(dataset, scale_mean), scale_std)
+    def _normalize_zscore(self, dataset: Any) -> Any:
+        scale_mean = self._ops.mean(dataset)
+        scale_std = self._ops.std(dataset)
+        self.__params = {
+            "scale_std": scale_std,
+            "scale_mean": scale_mean,
+            "scale_used": scale_mean / scale_std,
+        }
+        return (dataset - scale_mean) / scale_std
 
-        self.__params["scale_used"] = scale_mean / scale_std
-        return dataset_norm
+    def _normalize_medianmad(self, dataset: Any) -> Any:
+        scale_median = self._ops.median(dataset)
+        scale_mad = self._ops.median(self._ops.abs(dataset - scale_median))
+        self.__params = {
+            "scale_mad": scale_mad,
+            "scale_median": scale_median,
+            "scale_used": scale_median / scale_mad,
+        }
+        return (dataset - scale_median) / scale_mad
 
-    def _get_scaling_value_medianmad(self, raw_dataset: np.ndarray | torch.Tensor) -> None:
-        if isinstance(raw_dataset, np.ndarray):
-            scale_median = np.median(raw_dataset, axis=-1)
-            scale_mad = np.median(
-                np.abs(raw_dataset - self._generate_numpy_full(scale_median, raw_dataset.shape[-1])),
-                axis=-1,
-            )
-        else:
-            scale_median = torch.quantile(raw_dataset, 0.5, dim=-1)
-            scale_mad = torch.quantile(
-                torch.abs(raw_dataset - self._generate_tensor_full(scale_median, raw_dataset.shape[-1])),
-                0.5,
-                dim=-1,
-            )
-        self.__params = {"scale_mad": scale_mad, "scale_median": scale_median}
-
-    def _normalize_medianmad(self, dataset: np.ndarray | torch.Tensor) -> np.ndarray | torch.Tensor:
-        self._get_scaling_value_medianmad(dataset)
-        if isinstance(dataset, np.ndarray):
-            scale_median = self._generate_numpy_full(self.__params["scale_median"], dataset.shape[-1])
-            scale_mad = self._generate_numpy_full(self.__params["scale_mad"], dataset.shape[-1])
-            dataset_norm = (dataset - scale_median) / scale_mad
-        else:
-            scale_median = self._generate_tensor_full(self.__params["scale_median"], dataset.shape[-1])
-            scale_mad = self._generate_tensor_full(self.__params["scale_mad"], dataset.shape[-1])
-            dataset_norm = torch.divide(torch.sub(dataset, scale_median), scale_mad)
-
-        self.__params["scale_used"] = scale_median / scale_mad
-        return dataset_norm
-
-    def _get_scaling_value_meanmad(self, raw_dataset: np.ndarray | torch.Tensor) -> None:
-        if isinstance(raw_dataset, np.ndarray):
-            scale_mean = np.mean(raw_dataset, axis=-1)
-            scale_mad = np.mean(
-                np.abs(raw_dataset - self._generate_numpy_full(scale_mean, raw_dataset.shape[-1])),
-                axis=-1,
-            )
-        else:
-            scale_mean = torch.mean(raw_dataset, dim=-1)
-            scale_mad = torch.mean(
-                torch.abs(raw_dataset - self._generate_tensor_full(scale_mean, raw_dataset.shape[-1])),
-                dim=-1,
-            )
-        self.__params = {"scale_mad": scale_mad, "scale_mean": scale_mean}
-
-    def _normalize_meanmad(self, dataset: np.ndarray | torch.Tensor) -> np.ndarray | torch.Tensor:
-        self._get_scaling_value_meanmad(dataset)
-        if isinstance(dataset, np.ndarray):
-            scale_mean = self._generate_numpy_full(self.__params["scale_mean"], dataset.shape[-1])
-            scale_mad = self._generate_numpy_full(self.__params["scale_mad"], dataset.shape[-1])
-            dataset_norm = (dataset - scale_mean) / scale_mad
-        else:
-            scale_mean = self._generate_tensor_full(self.__params["scale_mean"], dataset.shape[-1])
-            scale_mad = self._generate_tensor_full(self.__params["scale_mad"], dataset.shape[-1])
-            dataset_norm = torch.divide(torch.sub(dataset, scale_mean), scale_mad)
-
-        self.__params["scale_used"] = scale_mean / scale_mad
-        return dataset_norm
+    def _normalize_meanmad(self, dataset: Any) -> Any:
+        scale_mean = self._ops.mean(dataset)
+        scale_mad = self._ops.mean(self._ops.abs(dataset - scale_mean))
+        self.__params = {
+            "scale_mad": scale_mad,
+            "scale_mean": scale_mean,
+            "scale_used": scale_mean / scale_mad,
+        }
+        return (dataset - scale_mean) / scale_mad

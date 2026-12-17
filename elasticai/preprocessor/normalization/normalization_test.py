@@ -4,8 +4,8 @@ from unittest import TestCase
 
 import numpy as np
 import pytest
-import torch
 
+from ._mathops import TorchOperations
 from .normalization import (
     DataNormalization,
     DataNormalizationSettings,
@@ -16,7 +16,7 @@ from .normalization import (
 
 def generate_test_data(
     num_samples: int = 100, num_window_size: int = 32, do_tensor: bool = False
-) -> np.ndarray | torch.Tensor:
+) -> np.ndarray:
     """Test function for generating test data
     :param num_samples:         Number of samples to generate
     :param num_window_size:     Number of window size
@@ -24,6 +24,8 @@ def generate_test_data(
     :return:                    Tensor or numpy array with test data
     """
     if do_tensor:
+        import torch
+
         x = torch.linspace(0, 2 * torch.pi, num_window_size)
         data = torch.zeros((num_samples, num_window_size))
         for idx in range(num_samples):
@@ -76,7 +78,10 @@ class TestHelper(TestCase):
         check = "check = [-1.0, -0.8, -0.6, -0.3999999999999999, -0.19999999999999996, 0.0, 0.20000000000000018, 0.40000000000000013, 0.6000000000000001, 0.8, 1.0]"
         np.testing.assert_array_equal(result, check)
 
+    @pytest.mark.skipif(not TorchOperations.is_available(), reason="torch is not installed")
     def test_generate_testdata_type_tensor(self):
+        import torch
+
         test_data = generate_test_data(
             num_samples=self.num_input,
             num_window_size=self.num_window_size,
@@ -84,7 +89,10 @@ class TestHelper(TestCase):
         )
         self.assertEqual(test_data.dtype, torch.float32)
 
+    @pytest.mark.skipif(not TorchOperations.is_available(), reason="torch is not installed")
     def test_generate_testdata_shape_tensor(self):
+        import torch
+
         test_data = generate_test_data(
             num_samples=self.num_input,
             num_window_size=self.num_window_size,
@@ -219,16 +227,17 @@ def test_normalization_method(
         method=method,
         peak_mode=mode,
     )
+    if TorchOperations.is_available():
+        test_func = DataNormalization(settings=sets, ops=TorchOperations())
+        din = generate_test_data(do_tensor=True)
+        data0 = test_func.forward_float(din)
+        result0 = (data0.min().float().item(), data0.max().float().item())
+        data1 = test_func(DataTransient(data=din, sampling_rate=1.0)).data
+        result1 = (data1.min().float().item(), data1.max().float().item())
+        np.testing.assert_almost_equal(result0, expected_torch, decimal=6)
+        np.testing.assert_almost_equal(result1, expected_torch, decimal=6)
+
     test_func = DataNormalization(settings=sets)
-
-    din = generate_test_data(do_tensor=True)
-    data0 = test_func.forward_float(din)
-    result0 = (data0.min().float().item(), data0.max().float().item())
-    data1 = test_func(DataTransient(data=din, sampling_rate=1.0)).data
-    result1 = (data1.min().float().item(), data1.max().float().item())
-    np.testing.assert_almost_equal(result0, expected_torch, decimal=6)
-    np.testing.assert_almost_equal(result1, expected_torch, decimal=6)
-
     din = generate_test_data(do_tensor=False)
     data0 = test_func.forward_float(din)
     result0 = (data0.min(), data0.max())
@@ -296,8 +305,8 @@ def test_numpy_peak(peak_mode, expected):
         method=DataNormalizationTargets("zscore"),
         peak_mode=peak_mode,
     )
-    results = DataNormalization(sets)._get_data_peak_value_numpy(DATA)
-    np.testing.assert_allclose(results, expected)
+    results = DataNormalization(sets)._get_data_peak_value(DATA)
+    np.testing.assert_allclose(results[:, 0], expected)
 
 
 @pytest.mark.parametrize(
@@ -309,9 +318,10 @@ def test_numpy_peak(peak_mode, expected):
     ],
 )
 def test_tensor_peak(peak_mode, expected):
+    torch = pytest.importorskip("torch")
     sets = DataNormalizationSettings(
         method=DataNormalizationTargets("zscore"),
         peak_mode=peak_mode,
     )
-    result = DataNormalization(sets)._get_data_peak_value_tensor(torch.tensor(DATA))
-    torch.testing.assert_close(result, torch.tensor(expected, dtype=torch.float64))
+    result = DataNormalization(sets, ops=TorchOperations())._get_data_peak_value(torch.tensor(DATA))
+    torch.testing.assert_close(result[:, 0], torch.tensor(expected, dtype=torch.float64))
