@@ -87,17 +87,15 @@ def test_create_design_rejects_other_normalization_methods(tmp_path: Path) -> No
         assert False
 
 
-def test_create_design_rejects_other_peak_modes(tmp_path: Path) -> None:
-    sets = DataNormalizationSettings(method=DataNormalizationTargets("minmax"), peak_mode=1)
+@pytest.mark.parametrize("peak_mode", [0, 1, 2])
+def test_create_design_minmax_ignores_peak_mode(tmp_path: Path, peak_mode: int) -> None:
+    """Minmax always uses the absolute maximum (in Python and C), so peak_mode does not matter"""
+    sets = DataNormalizationSettings(method=DataNormalizationTargets("minmax"), peak_mode=peak_mode)
     normalizer = DataNormalization(settings=sets)
-
-    try:
-        normalizer.set_input_format(8, True)
-        normalizer.create_design(target="mcu", id="0", path2save=tmp_path)
-    except NotImplementedError:
-        assert True
-    else:
-        assert False
+    normalizer.set_input_format(8, True)
+    normalizer.create_design(target="mcu", id="0", path2save=tmp_path)
+    assert (tmp_path / "normalization_minmax_0.c").exists()
+    assert sets.peak_mode == peak_mode
 
 
 @pytest.mark.simulation
