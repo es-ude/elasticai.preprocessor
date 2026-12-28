@@ -11,7 +11,7 @@
 // Description:     Digital Direct Syntheziser with Analog Signal Waveforms (§{BITWIDTH} x §{RAMWIDTH} bit)
 // Dependencies:    None
 //
-// State:		    Works!
+// State:		    Tested successfully (on 28.12.2026)
 // Improvements:    None
 // Parameters:      BITWIDTH        --> Bitwidth of the output value
 //                  RAMWIDTH        --> Length of RAM for saving waveform

@@ -10,7 +10,7 @@
 // Description:     Digital Direct Syntheziser with Analog Signal Waveforms (§{LUTWIDTH} x §{BITWIDTH} bit)
 // Dependencies:    None
 //
-// State:		    Works! (System Test done: 06.08.2026 on Lattice ice40up5k)
+// State:		    Tested successfully (on 28.12.2026)
 // Improvements:    None
 // Parameters:      BITWIDTH   --> Bitwidth of the output value
 //                  LUTWIDTH   --> Length of LUT for saving waveform

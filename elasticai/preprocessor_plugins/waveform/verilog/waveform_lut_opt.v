@@ -12,7 +12,7 @@
 //                  LUT_DATA and LUT_DATA_EXT must be sorted in reversed way
 // Dependencies:    None
 //
-// State:		    Works! (System Test done: 07.11.2024 on Arty A7-35T with 22% usage)
+// State:		    Tested successfully (on 28.12.2026)
 // Improvements:    None
 // Parameters:      BITWIDTH   --> Bitwidth of the output value (input is 1-bit smaller to have full range)
 //                  LUTWIDTH   --> Length of LUT for saving waveform (quarter)

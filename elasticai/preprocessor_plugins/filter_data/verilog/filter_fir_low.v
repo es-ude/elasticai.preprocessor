@@ -12,7 +12,7 @@
 // Processing:      Data applied on posedge clk
 // Dependencies:    None
 //
-// State: 	        Works! (System Test done: 29.10.2024 on Arty A7-35T with 20% usage)
+// State: 	        Tested successfully (on 28.12.2026)
 // Improvements:    None
 // Parameters:      BITWIDTH --> Bitwidth of input signed data
 // Interface:       Sample interface: a rising edge of DO_CALC (with EN) takes DATA_IN. DATA_VALID is high for one

@@ -13,7 +13,7 @@
 // Processing:      Data applied on posedge clk
 // Dependencies:    mutArrayS with custom-made multiplier (for ASIC)
 // 
-// State: 	        Works!
+// State: 	        Tested successfully (on 28.12.2026)
 // Improvements:    None
 // Parameters:      BITWIDTH --> Bitwidth of input data
 // Interface:       Sample interface: a rising edge of DO_CALC (with EN) takes DATA_IN. DATA_VALID is high for one
