@@ -26,7 +26,7 @@ class CreateSequentialSettings:
         target:         Definition of the hardware target to build (supported TargetsBuildPlatform)
         path2build:     Path to build output directory, the files of the modules are written to `src`
         add_skeleton:   FPGA only: additionally writing `SKELETON_PREPROCESSOR` for operating the chain
-                        (with the hash of the Verilog files)
+                        (with the hash of the Verilog files). A pipeline with only a filter gets the type of a filter
 
     The data format is not set here: it is defined by the first module (`ConversionResampler`) or taken from
     the last quantized run of the pipeline.
@@ -248,6 +248,7 @@ class PreprocessingSequential:
             path2save=settings.path2build,
         )
         if settings.add_skeleton:
+            from elasticai.preprocessor.filter import Filtering
             from elasticai.preprocessor_plugins.skeleton import build_skeleton
 
             build_skeleton(
@@ -256,6 +257,7 @@ class PreprocessingSequential:
                 bitwidth_out=output_format[0],
                 signed_out=output_format[1],
                 size_output=num_outputs,
+                is_filter=len(self) == 1 and isinstance(self.modules[0], Filtering),
             )
 
     @staticmethod
