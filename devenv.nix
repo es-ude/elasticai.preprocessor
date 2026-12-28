@@ -49,12 +49,17 @@ in {
   in {
     run_tests_all = {
       exec = ''
-        devenv tasks run test:changes
+        devenv tasks run test:all
       '';
     };
     run_tests_local = {
       exec = ''
         devenv tasks run check:local
+      '';
+    };
+    run_tests_hardware = {
+      exec = ''
+        devenv tasks run test:hardware
       '';
     };
     fix_linting = {
@@ -102,44 +107,31 @@ in {
       '';
       before = ["docs:build"];
     };
-    "test:init" = {
-      exec = ''
-        rm -rf .testmondata*
-        ${uv_run} pytest --testmon -m 'not (simulation or slow or plot)' --reruns 3
-      '';
-    };
-    "test:changes" = {
-      exec = ''
-        ${uv_run} pytest --testmon --reruns 5
-      '';
-    };
     "test:fast" = {
       exec = ''
-        ${uv_run} pytest -m 'not simulation' --reruns 5
+        ${uv_run} pytest -m 'not (simulation or hardware)' --reruns 5
       '';
+      after = [
+        "check:python-lint"
+        "check:python-types"
+        "check:toml-lint"
+      ];
     };
     "test:simulation" = {
       exec = ''
         ${uv_run} pytest -m 'simulation' --reruns 2 -n auto
+      '';
+      after = ["test:fast"];
+    };
+    "test:hardware" = {
+      exec = ''
+        ${uv_run} --group hardware pytest -m 'hardware'
       '';
     };
     "test:all" = {
       exec = ''
         ${uv_run} pytest --reruns 5
       '';
-    };
-    "test:coverage" = {
-      exec = ''
-        ${uv_run} coverage run -m pytest --reruns 5
-      '';
-    };
-    "check:coverage-report" = {
-      exec = ''
-        ${uv_run} coverage report -m
-        ${uv_run} coverage xml
-        ${uv_run} coverage html
-      '';
-      after = ["test:coverage"];
     };
     "check:toml-lint" = {
       exec = ''
@@ -161,14 +153,9 @@ in {
         ${uv_run} pip-audit
       '';
     };
+    # Order: all checks (parallel), then the tests one after the other
     "check:local" = {
-      after = [
-        "test:fast"
-        "test:simulation"
-        "check:python-lint"
-        "check:python-types"
-        "check:toml-lint"
-      ];
+      after = ["test:simulation"];
     };
   };
 }
