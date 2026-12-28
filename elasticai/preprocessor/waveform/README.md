@@ -76,3 +76,7 @@ dut.create_design(
     waveform="SINE_FULL", num_params=32, is_signed=True, target="fpga", bitwidth=8, id="0", path2save=path
 )
 ```
+
+With `add_skeleton=True` the folder also gets `skeleton_waveform.v`, which plays the waveform on an FPGA and records it for
+the host (see its header for the addresses). The tests on the elasticAI.env6-mini use it:
+`uv run --group hardware pytest -m hardware`.

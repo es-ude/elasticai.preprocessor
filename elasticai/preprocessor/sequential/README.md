@@ -42,7 +42,7 @@ flowchart LR
     HOST[Host<br/>top module, not generated]
     subgraph SKEL[SKELETON_PREPROCESSOR]
         IN[input register]
-        CTRL[start, status, cycle counter]
+        CTRL[start, BUSY]
         OUT[output buffer]
         subgraph SEQ[SEQUENTIAL_0]
         M0[MODULE_0<br/>CIC] -->|data_0 / valid_0| M1[MODULE_1<br/>Rescaler]
@@ -51,7 +51,7 @@ flowchart LR
         end
     end
     HOST -->|ADR, RnW, DATA_IN, TRGG_START_CALC| SKEL
-    SKEL -->|DATA_OUT, DATA_VALID| HOST
+    SKEL -->|DATA_OUT, BUSY, DOWNSTREAM_READY| HOST
     IN -->|DATA_IN| M0
     CTRL -->|DO_CALC| M0
     M3 -->|DATA_OUT, DATA_VALID| OUT
@@ -92,38 +92,71 @@ Decimators and windowers do not answer every sample:
 
 ## Skeleton
 
-![One run of the skeleton](docu/wave_skeleton.svg)
+1. Write the input sample.
+2. Send the start command, `TRGG_START_CALC` gives one `DO_CALC` pulse to the chain.
+3. Wait until the status is not *busy* anymore. If it is *done*, read the output values.
 
-1. Write the input sample (area 1, lowest byte first).
-2. Raise `TRGG_START_CALC`. The rising edge gives one `DO_CALC` pulse to the chain.
-3. Wait for `STATUS.done` (or `DATA_VALID`), then read the output values (area 2).
+With a decimator or windower, most runs give no result, so *done* stays low. The chain is in reset while `EN` is low, so
+the skeleton has to stay selected between the samples, otherwise the states of the chain are lost. The stop command
+resets the chain as well.
 
-With a decimator or windower, most runs give no result: `done` stays low and `waiting` stays high until the
-next start. Start the next sample after the latency of the chain and use `RESULTS` to see if a new result
-arrived. The chain is in reset while `EN` is low, so `EN` has to stay high between the samples, otherwise the
-states of the chain are lost.
+The modules have no ready signal and decimators do not answer every sample. So `BUSY` ends with the result or after
+`LOCK_CYCLES` clock cycles (`localparam`, 256, for a single filter 65535). It has to be at least the latency of the chain and shorter than the
+time between two samples. A start is ignored while `BUSY` is high.
 
-### Identification
+### Interface
 
-The hash (`HASH`) and the header (`HEAD`, also the port `DATA_HEAD`) can be read from outside. The header
-has 26 bit: type (4 bit, 8), number of inputs (6 bit), number of outputs (6 bit, at most 63), input and
-output bitwidth (5 bit each).
+The skeleton has the interface of the test environment (`test_dut.v`) of
+[elasticAI.hw_measurements](https://github.com/es-ude/elastic-ai.hw-measurements), like all skeletons. The test environment
+delivers status, clock cycles, number of results, header (type 8, sizes and bitwidths) and ID. The ID is the hash of the
+Verilog files of the chain. The bitwidths of data bus and address (`BITWIDTH_SYS`, `BITWIDTH_ADR`) follow the design.
 
-### Address map
+| Access | Address | Content |
+|---|---|---|
+| Write | `k` | word *k* of the input sample |
+| Read | `i*WORDS_OUT + k` | word *k* of output value *i*, value 0 is the MSB of the vector |
 
-`ADR` has 14 bit, the upper two bits select the area. The data bus has 8 bit.
+A value which is wider than the data bus takes several addresses, the lowest word first. Output values are sign extended.
 
-| Address | Access | Name | Content |
-|---|---|---|---|
-| `0x0000` | R | STATUS | bit 0 waiting, bit 1 result valid |
-| `0x0001`, `0x0002` | R | CYCLES | clock cycles from the start to the last result |
-| `0x0003`, `0x0004` | R | SIZE_IN | number of input values (1) |
-| `0x0005`, `0x0006` | R | SIZE_OUT | number of output values |
-| `0x0007` - `0x000E` | R | HASH | hash of the Verilog files of the chain, highest byte first |
-| `0x000F`, `0x0010` | R | BYTES_IN, BYTES_OUT | bytes of one value |
-| `0x0011` | R | RESULTS | number of results since reset, modulo 256 |
-| `0x0012` - `0x0015` | R | HEAD | `DATA_HEAD`, highest byte first |
-| `0x1000 + k` | W | input | byte *k* of the input sample |
-| `0x2000 + i*BYTES_OUT + k` | R | output | byte *k* of output value *i*, value 0 is the MSB of the vector |
+```python
+device.select_device_for_testing(slot)
+device.write_data([sample], bitwidth=12, is_signed=True)
+device.start()
+if device.wait_until_ready().is_done:
+    values = device.read_data(num_values, bitwidth=12, is_signed=True)
+```
+
+A pipeline with only a filter gets the type 5 (filter) instead of 8 in the header. A filter has a result for every sample,
+so `BUSY` ends with the result.
+
+### Test on the device
+
+`preprocessor_plugins/skeleton/device_cases.py` contains the test cases for `run_embedded_test` of elasticAI.hw_measurements:
+`PreprocessorCase` compares the chain with the quantized pipeline, `FilterCase` measures the Bode diagram of a filter and
+compares each value with `Filtering.forward_quant`. The package is not on PyPI: `uv add "elasticai-hw-measurements @ git+https://github.com/es-ude/elastic-ai.hw-measurements.git"`.
+
+```python
+from functools import partial
+
+from elasticai.fpga_testing import run_embedded_test
+from elasticai.fpga_testing.definitions import ConfigurationID
+from elasticai.preprocessor_plugins.skeleton.device_cases import FilterCase, PreprocessorCase
+
+reference = pipeline(samples, fs, total_bits=12).data
+run_embedded_test(
+    device=DeviceEnv6Mini,  # host file of copy_design_files()
+    cases={
+        ConfigurationID.Preprocessor: partial(PreprocessorCase, samples=samples, reference=reference),
+        ConfigurationID.Filters: partial(FilterCase, design=my_filter),
+    },
+)
+```
+
+The tests `*_hw_test.py` build a bitstream, write it into the elasticAI.env6-mini and compare the results with Python: MAC,
+filters and waveform modules. They are skipped without a connected board:
+
+```bash
+uv run --group hardware pytest -m hardware
+```
 
 The waveforms are drawn from the code of the modules, they are not recorded from a simulation.

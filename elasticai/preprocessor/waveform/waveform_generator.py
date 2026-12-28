@@ -352,6 +352,7 @@ class WaveformGenerator:
         path2save: Path,
         use_bram: bool = False,
         do_opt: bool = False,
+        add_skeleton: bool = False,
     ) -> list[int]:
         """Creating the hardware design for executing on specific target
         :param waveform:    String with waveform type for anodic phase
@@ -363,6 +364,8 @@ class WaveformGenerator:
         :param path2save:   Path to save the hardware files
         :param use_bram:    Boolean indicating whether to use bram or not
         :param do_opt:      Boolean indicating whether to do opt or not
+        :param add_skeleton: Boolean if the skeleton for testing the module on the device is added (only FPGA). The folder
+                            must not contain other Verilog files
         :return:            List with integer values of the waveform
         """
         supported_targets = ["mcu", "pc", "fpga"]
@@ -370,8 +373,8 @@ class WaveformGenerator:
             raise ValueError(f"Target {target} is not supported: only {supported_targets}")
 
         if target.lower() in ["mcu", "pc"]:
-            if use_bram:
-                raise AttributeError("BRAM is not supported for MCU and PC")
+            if use_bram or add_skeleton:
+                raise AttributeError("BRAM and skeleton are not supported for MCU and PC")
             return self._create_design_c(
                 waveform=waveform,
                 num_params=num_params,
@@ -382,7 +385,7 @@ class WaveformGenerator:
                 do_opt=do_opt,
             )
         else:
-            return self._create_design_verilog(
+            wvf = self._create_design_verilog(
                 waveform=waveform,
                 num_params=num_params,
                 is_signed=is_signed,
@@ -392,6 +395,19 @@ class WaveformGenerator:
                 do_opt=do_opt,
                 use_bram=use_bram,
             )
+            if add_skeleton:
+                from elasticai.preprocessor_plugins.skeleton import build_waveform_skeleton
+
+                build_waveform_skeleton(
+                    path2save=path2save,
+                    player=f"WAVEFORM_{'RAM' if use_bram else 'LUT'}_{'OPT' if do_opt else 'FULL'}_{id}".upper(),
+                    bitwidth=bitwidth,
+                    size_ram=len(wvf),
+                    use_ram=use_bram,
+                    do_opt=do_opt,
+                    is_signed=is_signed,
+                )
+            return wvf
 
     def _create_design_verilog(
         self,
