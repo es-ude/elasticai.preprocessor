@@ -41,7 +41,7 @@ docs = [
 example = [
   "pyxdf>=1.17.5",
 ]
-# Only for tests on the elasticAI.env6-mini: package `api` from the local folder of the runtime, always in its current state
+# Only for tests on the elasticAI.env6-mini: package `api` of the runtime, its build is in the folder wheels
 # uv run --group hardware pytest -m hardware
 hardware = [
   "elasticai-runtime-env6mini; python_version >= '3.13'",
@@ -58,7 +58,6 @@ test = [
   "hypothesis>=6.150.0",
   "pytest>=9.0.3",
   "pytest-rerunfailures>=16.3",
-  "pytest-testmon>=2.2.0",
   "pytest-xdist>=3.8.0",
   "torch>=2.0",
 ]
@@ -156,4 +155,4 @@ explicit = true
 torch = [{ index = "pytorch-cpu" }]
 elasticai-equi-checker = { git = "https://github.com/es-ude/elasticai.equi-checker.git", branch = "main" }
 elasticai-hw-measurements = { git = "https://github.com/es-ude/elastic-ai.hw-measurements.git", branch = "main" }
-elasticai-runtime-env6mini = { path = "../elasticai.runtime.ENv6mini/2_api", editable = true }
+elasticai-runtime-env6mini = { path = "wheels/elasticai_runtime_env6mini-1.1.1.dev6+g937792462-py3-none-any.whl" }
