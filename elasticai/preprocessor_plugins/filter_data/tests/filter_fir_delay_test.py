@@ -30,6 +30,10 @@ def build_testdata(
     return list(map(arith_data.cut_as_integer, data))
 
 
+# Clock cycles from the sample to the result, also used by the hardware test
+LATENCY = 1
+
+
 @cocotb.test()
 @eai_testbench
 async def fir_delay(
@@ -44,7 +48,7 @@ async def fir_delay(
 
     data_out = []
     for val in data:
-        data_out.append((await calc_sample(dut, val, latency=1)).to_signed())
+        data_out.append((await calc_sample(dut, val, latency=LATENCY)).to_signed())
 
     assert data_out == check, f"DATA_OUT: {data_out}, expected: {check}"
 

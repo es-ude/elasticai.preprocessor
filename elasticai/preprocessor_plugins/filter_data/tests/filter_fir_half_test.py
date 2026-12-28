@@ -59,6 +59,11 @@ def plot_results(data_in, data_out, data_check):
     plt.show()
 
 
+def get_latency(length: int, num_mult: int) -> int:
+    """Clock cycles from the sample to the result, also used by the hardware test. length is the number of saved coefficients"""
+    return ceil((2 * length - 1) / num_mult) + 4
+
+
 @cocotb.test()
 @eai_testbench
 async def filter_fir(
@@ -71,7 +76,7 @@ async def filter_fir(
     check: list[int],
 ):
     await start_sample_module(dut)
-    latency = ceil((2 * int(dut.LENGTH.value) - 1) / int(dut.NUM_MULT.value)) + 4
+    latency = get_latency(int(dut.LENGTH.value), int(dut.NUM_MULT.value))
 
     data_out = []
     for val in data:

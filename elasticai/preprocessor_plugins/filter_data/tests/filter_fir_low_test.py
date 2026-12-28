@@ -54,6 +54,10 @@ def plot_results(data_in, data_out, data_check):
     plt.show()
 
 
+# Clock cycles from the sample to the result, also used by the hardware test
+LATENCY = 1
+
+
 @cocotb.test()
 @eai_testbench
 async def fir_simple_low(
@@ -67,7 +71,7 @@ async def fir_simple_low(
 
     data_out = []
     for val in data:
-        data_out.append((await calc_sample(dut, val, latency=1)).to_signed())
+        data_out.append((await calc_sample(dut, val, latency=LATENCY)).to_signed())
 
     wrong = [(idx, out, exp) for idx, (out, exp) in enumerate(zip(data_out, check)) if abs(out - exp) > 1]
     assert not wrong, f"(index, DATA_OUT, expected): {wrong[:5]}"

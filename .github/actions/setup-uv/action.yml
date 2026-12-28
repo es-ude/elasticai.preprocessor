@@ -17,3 +17,8 @@ runs:
 
     - name: Set up uv
       uses: astral-sh/setup-uv@v7
+
+    # The group hardware uses a local folder (runtime of the env6-mini), so uv must not check the lock file
+    - name: Use uv.lock without checking it
+      shell: bash
+      run: echo "UV_FROZEN=1" >> "$GITHUB_ENV"

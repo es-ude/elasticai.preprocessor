@@ -58,6 +58,11 @@ def plot_results(data_in, data_out, data_check):
     plt.show()
 
 
+def get_latency(num_mult: int) -> int:
+    """Clock cycles from the sample to the result, also used by the hardware test"""
+    return ceil(5 / num_mult) + 5
+
+
 @cocotb.test()
 @eai_testbench
 async def filter_biquad(
@@ -69,7 +74,7 @@ async def filter_biquad(
     data: list[int],
     check: list[int],
 ):
-    latency = ceil(5 / num_mult) + 5
+    latency = get_latency(num_mult)
     await start_sample_module(dut)
 
     data_out = []
