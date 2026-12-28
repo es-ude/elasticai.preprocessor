@@ -15,10 +15,24 @@ def pytest_sessionstart(session):
     from elasticai.preprocessor import get_path_to_project
     from shutil import rmtree
 
-    path2temp = get_path_to_project("build_test")
-    if path2temp.exists():
-        rmtree(path2temp, ignore_errors=True)
-    path2temp.mkdir(parents=True, exist_ok=True)
+    # Only once and not in each worker of pytest-xdist (-n auto), which would delete the files of the others
+    if hasattr(session.config, "workerinput"):
+        return
+    for folder in get_path_to_project().glob("build_*"):
+        if folder.is_dir() and folder.name != "build_hw":
+            rmtree(folder, ignore_errors=True)
+    get_path_to_project("build_test").mkdir(parents=True, exist_ok=True)
+
+
+def pytest_collection_finish(session):
+    """The results of the hardware tests are kept until hardware tests are started again"""
+    from elasticai.preprocessor import get_path_to_project
+    from shutil import rmtree
+
+    if session.config.option.collectonly or hasattr(session.config, "workerinput"):
+        return
+    if any(item.get_closest_marker("hardware") for item in session.items):
+        rmtree(get_path_to_project("build_hw"), ignore_errors=True)
 
 
 def pytest_sessionfinish(session, exitstatus):

@@ -119,7 +119,7 @@ class PreprocessorCase(_ChainCase[SettingsPreprocessor]):
         plt.grid()
         plt.legend()
         plt.tight_layout(pad=0.5)
-        save_figure(plt, path.as_posix(), "preprocessor")
+        save_figure(plt, path.as_posix(), "preprocessor", formats=["svg"])
         if block_plot:
             plt.show(block=True)
 
@@ -232,7 +232,7 @@ class FilterCase(_ChainCase[SettingsFilter]):
         for axis in (ax_gain, ax_phase):
             axis.grid(True)
         plt.tight_layout(pad=0.5)
-        save_figure(plt, path.as_posix(), "bode_plot")
+        save_figure(plt, path.as_posix(), "bode_plot", formats=["svg"])
 
     def _plot_time(self, result: dict, path: Path) -> None:
         """First samples of up to four frequencies of the sweep, from the lowest to the highest one"""
@@ -274,4 +274,4 @@ def plot_time_signals(
     axes[-1, 0].set_xlabel("Time (ms)")
     axes[0, 0].legend(loc="lower right", bbox_to_anchor=(1, 1), ncols=3, fontsize="small")
     plt.tight_layout(pad=0.5)
-    save_figure(plt, path.as_posix(), name)
+    save_figure(plt, path.as_posix(), name, formats=["svg"])
