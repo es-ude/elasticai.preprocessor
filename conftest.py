@@ -1,6 +1,10 @@
 from hypothesis import HealthCheck, settings
 
-pytest_plugins = ["elasticai.preprocessor.testing", "elasticai.preprocessor.testing.codesign_first"]
+pytest_plugins = [
+    "elasticai.preprocessor.testing",
+    "elasticai.preprocessor.testing.codesign_first",
+    "elasticai.fpga_testing.on_device.hardware_pytest",
+]
 
 # numpy-heavy tests have a varying runtime, therefore no per-example deadline
 settings.register_profile("default", deadline=None, suppress_health_check=[HealthCheck.too_slow])
