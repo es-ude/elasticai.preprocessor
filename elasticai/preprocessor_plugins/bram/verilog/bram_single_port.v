@@ -11,7 +11,7 @@
 // Processing:      Data applied on posedge CLK_RAM
 // Dependencies:    None
 //
-// State: 	        Works!
+// State: 	        Tested successfully (on 28.12.2026)
 // Improvements:    None
 // Parameters:      BITWIDTH    --> Bitwidth of input data
 //                  RAMWIDTH    --> Number of cells to store data

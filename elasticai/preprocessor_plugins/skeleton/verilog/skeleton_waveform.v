@@ -10,7 +10,7 @@
 // Processing:      A start plays the waveform once and records it, then the host reads the samples
 // Dependencies:    WAVEFORM_PLAYER (waveform_lut_*.v or waveform_ram_*.v with internal trigger, for RAM also BRAM_SINGLE)
 //
-// State: 	        Simulated, not tested on hardware!
+// State: 	        Tested successfully (on 28.12.2026)
 // Improvements:    None
 //
 // Protocol:        Skeleton interface of the test environment of elasticAI.hw_measurements (test_dut.v)

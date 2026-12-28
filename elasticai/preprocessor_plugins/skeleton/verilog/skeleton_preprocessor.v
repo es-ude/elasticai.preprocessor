@@ -11,7 +11,7 @@
 // Processing:      The host writes one sample and starts the chain, then the result is read
 // Dependencies:    SEQUENTIAL_0 (the chain) and its modules
 //
-// State: 	        Simulated, not tested on hardware!
+// State: 	        Tested successfully (on 28.12.2026)
 // Improvements:    None
 //
 // Protocol:        Skeleton interface of the test environment of elasticAI.hw_measurements (test_dut.v). Status, clock

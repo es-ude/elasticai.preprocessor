@@ -13,7 +13,7 @@
 // Processing:      Data applied on posedge clk
 // Dependencies:    MAC_[DSP, LUT] incl. multiplier, RING_BUFFER
 //
-// State: 	        Works! (System Test done: 29.10.2024 on Arty A7-35T with 20% usage)
+// State: 	        Tested successfully (on 28.12.2026)
 // Improvements:    None
 // Parameters:      BITWIDTH --> Bitwidth of input signed data
 //                  LENGTH --> Length of used taps (=FIR filter order)

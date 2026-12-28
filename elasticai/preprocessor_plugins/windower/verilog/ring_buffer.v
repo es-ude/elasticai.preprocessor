@@ -10,7 +10,7 @@
 // Tool Versions:   1v2
 // Processing:      Logical Design
 //
-// State: 	        Not tested on hardware!
+// State: 	        Tested successfully (on 28.12.2026)
 // Dependencies:    None
 // Improvements:    None
 // Parameters:      BITWIDTH - Number of bitwidth of each sample
